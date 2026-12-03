@@ -16,6 +16,8 @@ package main
 // Needs the ImagePatch controller: run with EXEC_MODE=controller.
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -27,6 +29,7 @@ import (
 	. "github.com/onsi/gomega"
 	v1alpha1 "github.com/rancher/rke2-patcher/api/v1alpha1"
 	"github.com/rancher/rke2-patcher/tests/docker"
+	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -155,15 +158,40 @@ var _ = Describe("Manual HelmChartConfig edits on a shared chart", Ordered, func
 			hcc, err := tc.GetHelmChartConfigYAML("kube-system", sharedHelmChartConfig)
 			Expect(err).NotTo(HaveOccurred())
 
-			modified := strings.Replace(hcc, "tag: "+dnsNodeCacheAppliedTag, "tag: "+dnsNodeCacheManualTag, 1)
-			Expect(modified).NotTo(Equal(hcc), "expected to find rke2-dns-node-cache's applied tag in the HelmChartConfig")
-			modified = strings.Replace(modified, "tag: "+autoscalerAppliedTag, "tag: "+autoscalerManualTag, 1)
-			Expect(modified).To(ContainSubstring(autoscalerManualTag), "expected to find the autoscaler's applied tag in the HelmChartConfig")
+			var parsed struct {
+				Spec struct {
+					ValuesContent string `yaml:"valuesContent"`
+				} `yaml:"spec"`
+			}
+			Expect(yaml.Unmarshal([]byte(hcc), &parsed)).To(Succeed())
 
-			Expect(tc.ApplyManifest(modified)).To(Succeed())
+			// ReplaceAll: rke2-dns-node-cache's tag appears at both nodelocal.image.tag and
+			// nodelocal.initimage.tag.
+			newValuesContent := strings.ReplaceAll(parsed.Spec.ValuesContent, "tag: "+dnsNodeCacheAppliedTag, "tag: "+dnsNodeCacheManualTag)
+			Expect(newValuesContent).NotTo(Equal(parsed.Spec.ValuesContent), "expected to find rke2-dns-node-cache's applied tag in the HelmChartConfig")
+			newValuesContent = strings.ReplaceAll(newValuesContent, "tag: "+autoscalerAppliedTag, "tag: "+autoscalerManualTag)
+			Expect(newValuesContent).To(ContainSubstring(autoscalerManualTag), "expected to find the autoscaler's applied tag in the HelmChartConfig")
 
+			// Change the values and drop rke2-dns-node-cache's managed annotation in a single
+			// JSON Patch request, so the controller cannot reconcile between the two - observing
+			// one without the other would make the ConflictingOverride assertion race-dependent.
 			annotationKey := v1alpha1.ManagedAnnotation(dnsNodeCacheComponent)
-			out, err := tc.Server.RunKubectl(fmt.Sprintf("-n kube-system annotate helmchartconfig %s %s-", sharedHelmChartConfig, annotationKey))
+			annotationPointer := strings.NewReplacer("~", "~0", "/", "~1").Replace(annotationKey)
+			patchOps := []map[string]string{
+				{"op": "replace", "path": "/spec/valuesContent", "value": newValuesContent},
+				{"op": "remove", "path": "/metadata/annotations/" + annotationPointer},
+			}
+			patchJSON, err := json.Marshal(patchOps)
+			Expect(err).NotTo(HaveOccurred())
+
+			b64 := base64.StdEncoding.EncodeToString(patchJSON)
+			cmd := fmt.Sprintf(
+				"echo %s | base64 -d > /tmp/dns-node-cache-drift-patch.json && "+
+					"KUBECONFIG=/etc/rancher/rke2/rke2.yaml PATH=$PATH:/var/lib/rancher/rke2/bin kubectl "+
+					"-n kube-system patch helmchartconfig %s --type=json --patch-file=/tmp/dns-node-cache-drift-patch.json",
+				b64, sharedHelmChartConfig,
+			)
+			out, err := tc.Server.RunCmdOnNode(cmd)
 			Expect(err).NotTo(HaveOccurred(), out)
 		})
 	})
@@ -219,7 +247,7 @@ var _ = AfterSuite(func() {
 		}
 	}
 
-	if *ci || (tc != nil && !failed) {
+	if tc != nil && (*ci || !failed) {
 		_ = tc.Cleanup()
 	}
 })
