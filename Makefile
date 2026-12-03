@@ -23,7 +23,8 @@ endif
 	test-docker-reconcile_upgrade test-docker-airgap test-docker-multi_patcher_reconcile \
 	test-docker-helmchartconfig_metadata_sanitization \
 	test-docker-registry_custom_ca \
-	test-docker-patch_components_with_tag test-docker-cli_controller_migration test-docker-auto_revert_upgrade
+	test-docker-patch_components_with_tag test-docker-cli_controller_migration test-docker-auto_revert_upgrade \
+	test-docker-dns_node_cache_drift
 
 help:
 	@echo "Build:"
@@ -43,6 +44,7 @@ help:
 	@echo "  make test-docker-patch_components_with_tag EXEC_MODE=binary|controller"
 	@echo "  make test-docker-cli_controller_migration"
 	@echo "  make test-docker-auto_revert_upgrade"
+	@echo "  make test-docker-dns_node_cache_drift"
 	@echo "  make test-docker-flannel_traefik_patch_components EXEC_MODE=binary|controller"
 	@echo "  make test-docker-reconcile EXEC_MODE=binary|controller"
 	@echo "  make test-docker-image_cve_local EXEC_MODE=binary"
@@ -92,6 +94,10 @@ test-docker-patch_components_with_tag: build
 # Needs the ImagePatch controller: controller mode only
 test-docker-auto_revert_upgrade: build
 	EXEC_MODE=controller go test -v -timeout=80m ./tests/docker/auto_revert_upgrade/auto_revert_upgrade_test.go -ginkgo.v -rke2Version v1.35.3+rke2r3 -patcherBin $(CURDIR)/$(BINARY)
+
+# Needs the ImagePatch controller: controller mode only
+test-docker-dns_node_cache_drift: build
+	EXEC_MODE=controller go test -v -timeout=80m ./tests/docker/dns_node_cache_drift/dns_node_cache_drift_test.go -ginkgo.v -rke2Version v1.35.3+rke2r3 -patcherBin $(CURDIR)/$(BINARY)
 
 # Deploys the controller itself and runs the CLI on the node: binary mode only
 test-docker-cli_controller_migration: build
