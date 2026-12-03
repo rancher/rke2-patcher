@@ -99,8 +99,15 @@ var _ = Describe("Manual HelmChartConfig edits on a shared chart", Ordered, func
 			}, "120s", pollInterval).Should(Succeed())
 			Eventually(func(g Gomega) {
 				g.Expect(tc.CheckDefaultDeploymentsAndDaemonSets()).To(Succeed())
-				g.Expect(tc.CheckNodeLocalDNS()).To(Succeed())
 			}, "240s", pollInterval).Should(Succeed())
+
+			// node-local-dns is the nodelocal-dnscache addon and is off by default;
+			// enable it via the same rke2-coredns HelmChartConfig other suites use.
+			Expect(tc.CreateTraefikCorednsHelmChartConfig()).To(Succeed())
+			Eventually(func(g Gomega) {
+				g.Expect(tc.CheckNodeLocalDNS()).To(Succeed())
+			}, "200s", pollInterval).Should(Succeed())
+
 			Expect(tc.EnsureScannerNamespace()).To(Succeed())
 		})
 	})
