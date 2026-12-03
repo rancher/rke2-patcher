@@ -62,6 +62,7 @@ jobs:
           - patch_reconcile_component_ha
           - cli_controller_migration
           - auto_revert_upgrade
+          - dns_node_cache_drift
         exclude:
           # Deploys the controller itself and runs the CLI on the node
           - exec_mode: controller
@@ -69,6 +70,8 @@ jobs:
           # Needs the ImagePatch controller
           - exec_mode: binary
             scenario: auto_revert_upgrade
+          - exec_mode: binary
+            scenario: dns_node_cache_drift
           - exec_mode: controller
             scenario: image_cve_local
           - exec_mode: controller
