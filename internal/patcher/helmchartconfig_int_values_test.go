@@ -24,7 +24,7 @@ spec:
 
 // yaml.v3 decodes integers as int, which runtime.DeepCopyJSON used to panic on
 func TestMergeWithIntegerValues(t *testing.T) {
-	generated, _ := BuildHelmChartConfig("rke2-traefik", "rke2-traefik", "rancher/hardened-traefik", "rancher/hardened-traefik", "v3.3.6-build20260912")
+	generated, _ := BuildHelmChartConfig(mustComponent(t, "rke2-traefik"), "rancher/hardened-traefik", "v3.3.6-build20260912")
 
 	merged, err := MergeHelmChartConfigWithContent(generated, existingWithIntegers)
 	if err != nil {
@@ -38,7 +38,7 @@ func TestMergeWithIntegerValues(t *testing.T) {
 }
 
 func TestSubtractWithIntegerValues(t *testing.T) {
-	generated, generatedValues := BuildHelmChartConfig("rke2-traefik", "rke2-traefik", "rancher/hardened-traefik", "rancher/hardened-traefik", "v3.3.6-build20260912")
+	generated, generatedValues := BuildHelmChartConfig(mustComponent(t, "rke2-traefik"), "rancher/hardened-traefik", "v3.3.6-build20260912")
 	merged, err := MergeHelmChartConfigWithContent(generated, existingWithIntegers)
 	if err != nil {
 		t.Fatalf("merge failed: %v", err)
@@ -58,35 +58,36 @@ func TestSubtractWithIntegerValues(t *testing.T) {
 // four <name>Image.tag pairs, nginx's primeTag), so this compares the whole parsed tree
 // rather than assuming any particular key layout.
 func TestMergeIntoEmptyKeepsDeepNesting(t *testing.T) {
-	for _, component := range []struct{ name, chart string }{
-		{"rke2-coredns-cluster-autoscaler", "rke2-coredns"},
-		{"rke2-canal-flannel", "rke2-canal"},
-		{"rke2-canal-calico", "rke2-canal"},
-		{"rke2-ingress-nginx", "rke2-ingress-nginx"},
-		{"rke2-snapshot-controller", "rke2-snapshot-controller"},
+	for _, name := range []string{
+		"rke2-coredns-cluster-autoscaler",
+		"rke2-canal-flannel",
+		"rke2-canal-calico",
+		"rke2-ingress-nginx",
+		"rke2-snapshot-controller",
 	} {
-		generated, generatedValues := BuildHelmChartConfig(component.name, component.chart, "rancher/some-image", "rancher/some-image", "v1.2.3-build20260101")
+		component := mustComponent(t, name)
+		generated, generatedValues := BuildHelmChartConfig(component, "rancher/some-image", "v1.2.3-build20260101")
 		merged, err := MergeHelmChartConfigWithContent(generated, "")
 		if err != nil {
-			t.Fatalf("%s: merge failed: %v", component.name, err)
+			t.Fatalf("%s: merge failed: %v", name, err)
 		}
 
 		var want map[string]any
 		if err := yaml.Unmarshal([]byte(generatedValues), &want); err != nil {
-			t.Fatalf("%s: failed to parse generated values: %v", component.name, err)
+			t.Fatalf("%s: failed to parse generated values: %v", name, err)
 		}
 
 		hcc, err := parseSingleHelmChartConfig(merged)
 		if err != nil {
-			t.Fatalf("%s: failed to parse merged HelmChartConfig: %v", component.name, err)
+			t.Fatalf("%s: failed to parse merged HelmChartConfig: %v", name, err)
 		}
 		var got map[string]any
 		if err := yaml.Unmarshal([]byte(hcc.Spec.ValuesContent), &got); err != nil {
-			t.Fatalf("%s: failed to parse merged valuesContent: %v", component.name, err)
+			t.Fatalf("%s: failed to parse merged valuesContent: %v", name, err)
 		}
 
 		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("%s: merging into empty did not preserve nesting:\n got=%#v\nwant=%#v\nmerged=\n%s", component.name, got, want, merged)
+			t.Fatalf("%s: merging into empty did not preserve nesting:\n got=%#v\nwant=%#v\nmerged=\n%s", name, got, want, merged)
 		}
 	}
 }
@@ -95,7 +96,7 @@ func TestMergeIntoEmptyKeepsDeepNesting(t *testing.T) {
 // which the chart does not read (it reads controller.image.*); the component's pods kept
 // running the bundled tag even though image-patch reported success.
 func TestSnapshotControllerWritesControllerImageNotTopLevelImage(t *testing.T) {
-	generated, _ := BuildHelmChartConfig("rke2-snapshot-controller", "rke2-snapshot-controller", "rancher/hardened-snapshot-controller", "rancher/hardened-snapshot-controller", "v8.5.0-build20260410")
+	generated, _ := BuildHelmChartConfig(mustComponent(t, "rke2-snapshot-controller"), "rancher/hardened-snapshot-controller", "v8.5.0-build20260410")
 
 	hcc, err := parseSingleHelmChartConfig(generated)
 	if err != nil {

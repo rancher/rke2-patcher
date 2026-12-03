@@ -227,10 +227,8 @@ func TestMergeHelmChartConfigWithContents_NoExistingMatch_NormalizesGenerated(t 
 
 func TestMergeHelmChartConfigWithContents_AfterReconcileEmptyValuesContent_ProducesIndentedValuesBlock(t *testing.T) {
 	generatedContent, _ := BuildHelmChartConfig(
-		"rke2-coredns",
-		"rke2-coredns",
+		mustComponent(t, "rke2-coredns"),
 		"registry.rancher.com/rancher/hardened-coredns",
-		"rancher/hardened-coredns",
 		"v1.14.3-build20260604",
 	)
 

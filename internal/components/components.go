@@ -11,12 +11,24 @@ type Component struct {
 	Repository          string
 	HelmChartConfigName string
 	Workload            WorkloadRef
+	// ImagePaths are the chart value paths this component's image is patched at. Most
+	// components have exactly one; rke2-canal-calico has four, all sharing one image.
+	ImagePaths []ImagePath
 }
 
 type WorkloadRef struct {
 	Kind      string
 	Namespace string
 	Name      string
+}
+
+// ImagePath is one chart value path a component's image is written to: a nested prefix
+// (e.g. []string{"controller", "image"}) ending in a repository field and a tag field.
+// The repository field is always named "repository"; TagField defaults to "tag" when empty
+// (rke2-ingress-nginx is the only component using "primeTag" instead, today).
+type ImagePath struct {
+	Prefix   []string
+	TagField string
 }
 
 var registry = map[string]Component{
@@ -28,6 +40,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "rke2-traefik",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"image"}}},
 	},
 	"rke2-ingress-nginx": {
 		Repository:          "rancher/nginx-ingress-controller",
@@ -37,6 +50,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "rke2-ingress-nginx-controller",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"controller", "image"}, TagField: "primeTag"}},
 	},
 	"rke2-coredns": {
 		Repository:          "rancher/hardened-coredns",
@@ -46,6 +60,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "rke2-coredns-rke2-coredns",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"image"}}},
 	},
 	"rke2-dns-node-cache": {
 		Repository:          "rancher/hardened-dns-node-cache",
@@ -55,6 +70,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "node-local-dns",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"nodelocal", "image"}}},
 	},
 	"rke2-metrics-server": {
 		Repository:          "rancher/hardened-k8s-metrics-server",
@@ -64,6 +80,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "rke2-metrics-server",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"image"}}},
 	},
 	"rke2-flannel": {
 		Repository:          "rancher/hardened-flannel",
@@ -73,6 +90,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "kube-flannel-ds",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"flannel", "image"}}},
 	},
 	"rke2-canal-calico": {
 		Repository:          "rancher/hardened-calico",
@@ -81,6 +99,12 @@ var registry = map[string]Component{
 			Kind:      "daemonset",
 			Namespace: "kube-system",
 			Name:      "rke2-canal",
+		},
+		ImagePaths: []ImagePath{
+			{Prefix: []string{"calico", "cniImage"}},
+			{Prefix: []string{"calico", "nodeImage"}},
+			{Prefix: []string{"calico", "flexvolImage"}},
+			{Prefix: []string{"calico", "kubeControllerImage"}},
 		},
 	},
 	"rke2-canal-flannel": {
@@ -91,6 +115,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "rke2-canal",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"flannel", "image"}}},
 	},
 	"rke2-coredns-cluster-autoscaler": {
 		Repository:          "rancher/hardened-cluster-autoscaler",
@@ -100,6 +125,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "rke2-coredns-rke2-coredns-autoscaler",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"autoscaler", "image"}}},
 	},
 	"rke2-snapshot-controller": {
 		Repository:          "rancher/hardened-snapshot-controller",
@@ -109,6 +135,7 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "rke2-snapshot-controller",
 		},
+		ImagePaths: []ImagePath{{Prefix: []string{"controller", "image"}}},
 	},
 }
 

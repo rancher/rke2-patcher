@@ -7,6 +7,7 @@ import (
 
 	"dario.cat/mergo"
 	helmcontrollerv1 "github.com/k3s-io/helm-controller/pkg/apis/helm.cattle.io/v1"
+	"github.com/rancher/rke2-patcher/internal/components"
 	"gopkg.in/yaml.v3"
 	syaml "sigs.k8s.io/yaml"
 )
@@ -20,7 +21,7 @@ const (
 
 // BuildHelmChartConfig generates the file path and content for a HelmChartConfig manifest.
 //
-// imageName is usually derived from the currently running pod rather than componentRepository
+// imageName is usually derived from the currently running pod rather than component.Repository
 // directly, so a patch never clobbers an image that is already pulled through a mirror; see
 // imageRepositoryWithoutRegistry for how the two are reconciled.
 //
@@ -28,11 +29,11 @@ const (
 // component name so multiple components that patch the same chart (for example
 // `rke2-canal-flannel` and `rke2-canal-calico`) converge on the same manifest file and
 // can be merged on subsequent patch runs.
-func BuildHelmChartConfig(componentName string, defaultChartConfigName string, imageName string, componentRepository string, imageTag string) (string, string) {
+func BuildHelmChartConfig(component components.Component, imageName string, imageTag string) (string, string) {
 
-	repo := imageRepositoryWithoutRegistry(imageName, componentRepository)
-	valuesContent := renderValuesContent(componentName, defaultChartConfigName, repo, imageTag)
-	content := renderHelmChartConfig(defaultChartConfigName, defaultNamespace, valuesContent)
+	repo := imageRepositoryWithoutRegistry(imageName, component.Repository)
+	valuesContent := renderValuesContent(component, repo, imageTag)
+	content := renderHelmChartConfig(component.HelmChartConfigName, defaultNamespace, valuesContent)
 
 	return content, valuesContent
 }
@@ -457,63 +458,72 @@ spec:
 `, chartName, namespace, valuesContent)
 }
 
-// renderValuesContent generates the valuesContent block for the HelmChartConfig based on the component and chart names
-func renderValuesContent(componentName string, chartName string, imageName string, imageTag string) string {
-	if strings.EqualFold(chartName, "rke2-ingress-nginx") {
-		return fmt.Sprintf(`    controller: # change made by rke2-patcher
-      image: # change made by rke2-patcher
-        repository: %s # change made by rke2-patcher
-        primeTag: %s # change made by rke2-patcher`, imageName, imageTag)
-	}
+// valueNode is a small, insertion-ordered tree used only to merge a component's declared
+// ImagePaths (which can share prefixes, e.g. rke2-canal-calico's four images all nest under
+// "calico") into one coherent block, preserving declaration order - a plain Go map would
+// randomize sibling order on every render.
+type valueNode struct {
+	order    []string
+	children map[string]*valueNode
+	leaf     bool
+	tagField string
+}
 
-	if strings.EqualFold(componentName, "rke2-canal-calico") {
-		return fmt.Sprintf("    calico: # change made by rke2-patcher\n"+
-			"      cniImage: # change made by rke2-patcher\n"+
-			"        repository: %s # change made by rke2-patcher\n"+
-			"        tag: %s # change made by rke2-patcher\n"+
-			"      nodeImage: # change made by rke2-patcher\n"+
-			"        repository: %s # change made by rke2-patcher\n"+
-			"        tag: %s # change made by rke2-patcher\n"+
-			"      flexvolImage: # change made by rke2-patcher\n"+
-			"        repository: %s # change made by rke2-patcher\n"+
-			"        tag: %s # change made by rke2-patcher\n"+
-			"      kubeControllerImage: # change made by rke2-patcher\n"+
-			"        repository: %s # change made by rke2-patcher\n"+
-			"        tag: %s # change made by rke2-patcher",
-			imageName, imageTag, imageName, imageTag, imageName, imageTag, imageName, imageTag)
-	}
+func newValueNode() *valueNode {
+	return &valueNode{children: map[string]*valueNode{}}
+}
 
-	if strings.EqualFold(componentName, "rke2-canal-flannel") {
-		return fmt.Sprintf(`    flannel: # change made by rke2-patcher
-      image: # change made by rke2-patcher
-        repository: %s # change made by rke2-patcher
-        tag: %s # change made by rke2-patcher`, imageName, imageTag)
+func (n *valueNode) child(key string) *valueNode {
+	if existing, found := n.children[key]; found {
+		return existing
 	}
+	child := newValueNode()
+	n.children[key] = child
+	n.order = append(n.order, key)
+	return child
+}
 
-	if strings.EqualFold(componentName, "rke2-flannel") {
-		return fmt.Sprintf(`    flannel:
-      image:
-        repository: %s
-        tag: %s`, imageName, imageTag)
+func buildValueTree(imagePaths []components.ImagePath) *valueNode {
+	root := newValueNode()
+	for _, imagePath := range imagePaths {
+		node := root
+		for _, segment := range imagePath.Prefix {
+			node = node.child(segment)
+		}
+		node.leaf = true
+		node.tagField = imagePath.TagField
+		if node.tagField == "" {
+			node.tagField = "tag"
+		}
 	}
+	return root
+}
 
-	if strings.EqualFold(componentName, "rke2-snapshot-controller") {
-		return fmt.Sprintf(`    controller: # change made by rke2-patcher
-      image: # change made by rke2-patcher
-        repository: %s # change made by rke2-patcher
-        tag: %s # change made by rke2-patcher`, imageName, imageTag)
+// renderNode walks a valueNode depth-first, emitting one "<indent>key: # comment" line per
+// level (4 spaces at the root, +2 per level, matching the block-scalar indentation the rest of
+// this file expects) and, at each leaf, its repository/tag field lines.
+func renderNode(node *valueNode, depth int, imageName string, imageTag string, lines *[]string) {
+	indent := strings.Repeat(" ", 4+2*depth)
+	for _, key := range node.order {
+		child := node.children[key]
+		*lines = append(*lines, indent+key+": # change made by rke2-patcher")
+		if child.leaf {
+			leafIndent := strings.Repeat(" ", 4+2*(depth+1))
+			*lines = append(*lines, leafIndent+"repository: "+imageName+" # change made by rke2-patcher")
+			*lines = append(*lines, leafIndent+child.tagField+": "+imageTag+" # change made by rke2-patcher")
+			continue
+		}
+		renderNode(child, depth+1, imageName, imageTag, lines)
 	}
+}
 
-	if strings.EqualFold(componentName, "rke2-coredns-cluster-autoscaler") {
-		return fmt.Sprintf(`    autoscaler: # change made by rke2-patcher
-      image: # change made by rke2-patcher
-        repository: %s # change made by rke2-patcher
-        tag: %s # change made by rke2-patcher`, imageName, imageTag)
-	}
-
-	return fmt.Sprintf(`    image: # change made by rke2-patcher
-      repository: %s # change made by rke2-patcher
-      tag: %s # change made by rke2-patcher`, imageName, imageTag)
+// renderValuesContent generates the valuesContent block for the HelmChartConfig, driven
+// entirely by the component's own declared ImagePaths.
+func renderValuesContent(component components.Component, imageName string, imageTag string) string {
+	root := buildValueTree(component.ImagePaths)
+	var lines []string
+	renderNode(root, 0, imageName, imageTag, &lines)
+	return strings.Join(lines, "\n")
 }
 
 // imageRepositoryWithoutRegistry undoes whatever registry prefix a running image may carry,

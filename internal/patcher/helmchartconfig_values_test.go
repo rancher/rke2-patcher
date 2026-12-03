@@ -8,7 +8,7 @@ import (
 const patcherComment = "# change made by rke2-patcher"
 
 func TestRenderValuesContent_AddsPatcherCommentToImageAndRepositoryLines(t *testing.T) {
-	valuesForIngress := renderValuesContent("rke2-ingress-nginx", "rke2-ingress-nginx", "rancher/hardened-ingress-nginx", "v1.0.0")
+	valuesForIngress := renderValuesContent(mustComponent(t, "rke2-ingress-nginx"), "rancher/hardened-ingress-nginx", "v1.0.0")
 	if !strings.Contains(valuesForIngress, "repository: rancher/hardened-ingress-nginx # change made by rke2-patcher") {
 		t.Fatalf("expected ingress repository line to include patcher comment, got:\n%s", valuesForIngress)
 	}
@@ -21,20 +21,21 @@ func TestRenderValuesContent_AllGeneratedLinesHavePatcherComment(t *testing.T) {
 	tests := []struct {
 		name          string
 		componentName string
-		chartName     string
 		imageName     string
 		imageTag      string
 	}{
-		{name: "default", componentName: "rke2-traefik", chartName: "rke2-traefik", imageName: "rancher/hardened-traefik", imageTag: "v3.6.9"},
-		{name: "ingress nginx", componentName: "rke2-ingress-nginx", chartName: "rke2-ingress-nginx", imageName: "rancher/hardened-ingress-nginx", imageTag: "v1.0.0"},
-		{name: "canal calico", componentName: "rke2-canal-calico", chartName: "rke2-canal", imageName: "rancher/hardened-calico", imageTag: "v1.0.0"},
-		{name: "canal flannel", componentName: "rke2-canal-flannel", chartName: "rke2-canal", imageName: "rancher/hardened-flannel", imageTag: "v1.0.0"},
-		{name: "coredns autoscaler", componentName: "rke2-coredns-cluster-autoscaler", chartName: "rke2-coredns", imageName: "rancher/hardened-cluster-autoscaler", imageTag: "v1.10.3"},
+		{name: "default", componentName: "rke2-traefik", imageName: "rancher/hardened-traefik", imageTag: "v3.6.9"},
+		{name: "ingress nginx", componentName: "rke2-ingress-nginx", imageName: "rancher/hardened-ingress-nginx", imageTag: "v1.0.0"},
+		{name: "canal calico", componentName: "rke2-canal-calico", imageName: "rancher/hardened-calico", imageTag: "v1.0.0"},
+		{name: "canal flannel", componentName: "rke2-canal-flannel", imageName: "rancher/hardened-flannel", imageTag: "v1.0.0"},
+		{name: "plain flannel", componentName: "rke2-flannel", imageName: "rancher/hardened-flannel", imageTag: "v1.0.0"},
+		{name: "coredns autoscaler", componentName: "rke2-coredns-cluster-autoscaler", imageName: "rancher/hardened-cluster-autoscaler", imageTag: "v1.10.3"},
+		{name: "dns node cache", componentName: "rke2-dns-node-cache", imageName: "rancher/hardened-dns-node-cache", imageTag: "1.26.7-build20260310"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			values := renderValuesContent(tt.componentName, tt.chartName, tt.imageName, tt.imageTag)
+			values := renderValuesContent(mustComponent(t, tt.componentName), tt.imageName, tt.imageTag)
 			for _, line := range strings.Split(values, "\n") {
 				trimmed := strings.TrimSpace(line)
 				if trimmed == "" {
@@ -52,20 +53,19 @@ func TestBuildHelmChartConfigWithDataDir_GeneratedContentParsesForPatchedCompone
 	tests := []struct {
 		name          string
 		componentName string
-		chartName     string
 		imageName     string
 		imageTag      string
 	}{
-		{name: "default", componentName: "rke2-traefik", chartName: "rke2-traefik", imageName: "rancher/hardened-traefik", imageTag: "v3.6.9"},
-		{name: "ingress nginx", componentName: "rke2-ingress-nginx", chartName: "rke2-ingress-nginx", imageName: "rancher/hardened-ingress-nginx", imageTag: "v1.0.0"},
-		{name: "canal calico", componentName: "rke2-canal-calico", chartName: "rke2-canal", imageName: "rancher/hardened-calico", imageTag: "v1.0.0"},
-		{name: "canal flannel", componentName: "rke2-canal-flannel", chartName: "rke2-canal", imageName: "rancher/hardened-flannel", imageTag: "v1.0.0"},
-		{name: "coredns autoscaler", componentName: "rke2-coredns-cluster-autoscaler", chartName: "rke2-coredns", imageName: "rancher/hardened-cluster-autoscaler", imageTag: "v1.10.3"},
+		{name: "default", componentName: "rke2-traefik", imageName: "rancher/hardened-traefik", imageTag: "v3.6.9"},
+		{name: "ingress nginx", componentName: "rke2-ingress-nginx", imageName: "rancher/hardened-ingress-nginx", imageTag: "v1.0.0"},
+		{name: "canal calico", componentName: "rke2-canal-calico", imageName: "rancher/hardened-calico", imageTag: "v1.0.0"},
+		{name: "canal flannel", componentName: "rke2-canal-flannel", imageName: "rancher/hardened-flannel", imageTag: "v1.0.0"},
+		{name: "coredns autoscaler", componentName: "rke2-coredns-cluster-autoscaler", imageName: "rancher/hardened-cluster-autoscaler", imageTag: "v1.10.3"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, valuesContent := BuildHelmChartConfig(tt.componentName, tt.chartName, tt.imageName, tt.imageName, tt.imageTag)
+			_, valuesContent := BuildHelmChartConfig(mustComponent(t, tt.componentName), tt.imageName, tt.imageTag)
 
 			if strings.TrimSpace(valuesContent) == "" {
 				t.Fatal("expected non-empty valuesContent, got empty content")
@@ -81,6 +81,7 @@ func TestBuildHelmChartConfigWithDataDir_GeneratedContentParsesForPatchedCompone
 // or however it got there - including if a previous patch already baked one in by mistake.
 func TestBuildHelmChartConfig_StripsRegistryPrefixFromRepository(t *testing.T) {
 	const componentRepository = "rancher/hardened-traefik"
+	component := mustComponent(t, "rke2-traefik")
 
 	tests := []struct {
 		name      string
@@ -95,7 +96,7 @@ func TestBuildHelmChartConfig_StripsRegistryPrefixFromRepository(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, valuesContent := BuildHelmChartConfig("rke2-traefik", "rke2-traefik", tt.imageName, componentRepository, "v3.7.17-build20261110")
+			_, valuesContent := BuildHelmChartConfig(component, tt.imageName, "v3.7.17-build20261110")
 
 			want := "repository: " + componentRepository + " # change made by rke2-patcher"
 			if !strings.Contains(valuesContent, want) {
@@ -108,9 +109,9 @@ func TestBuildHelmChartConfig_StripsRegistryPrefixFromRepository(t *testing.T) {
 // When the running image's repository does not share the component's canonical suffix at all -
 // a genuinely renamed/custom mirror - BuildHelmChartConfig falls back to stripping only a
 // single leading host-looking segment, same as before this function knew about
-// componentRepository.
+// component.Repository.
 func TestBuildHelmChartConfig_FallsBackToHostHeuristicForUnrelatedRepository(t *testing.T) {
-	_, valuesContent := BuildHelmChartConfig("rke2-traefik", "rke2-traefik", "myregistry.example.com/myorg/renamed-traefik", "rancher/hardened-traefik", "v3.7.17-build20261110")
+	_, valuesContent := BuildHelmChartConfig(mustComponent(t, "rke2-traefik"), "myregistry.example.com/myorg/renamed-traefik", "v3.7.17-build20261110")
 
 	want := "repository: myorg/renamed-traefik # change made by rke2-patcher"
 	if !strings.Contains(valuesContent, want) {
@@ -119,7 +120,7 @@ func TestBuildHelmChartConfig_FallsBackToHostHeuristicForUnrelatedRepository(t *
 }
 
 func TestRenderValuesContent_CanalCalicoPatchesFourCalicoImageKeys(t *testing.T) {
-	values := renderValuesContent("rke2-canal-calico", "rke2-canal", "rancher/hardened-calico", "v3.31.4")
+	values := renderValuesContent(mustComponent(t, "rke2-canal-calico"), "rancher/hardened-calico", "v3.31.4")
 
 	if !strings.Contains(values, "cniImage:") || !strings.Contains(values, "nodeImage:") || !strings.Contains(values, "flexvolImage:") || !strings.Contains(values, "kubeControllerImage:") {
 		t.Fatalf("expected canal-calico values to patch cni/node/flexvol/kubeController images, got:\n%s", values)
@@ -127,7 +128,7 @@ func TestRenderValuesContent_CanalCalicoPatchesFourCalicoImageKeys(t *testing.T)
 }
 
 func TestRenderValuesContent_CoreDNSClusterAutoscalerUsesAutoscalerImageKeys(t *testing.T) {
-	values := renderValuesContent("rke2-coredns-cluster-autoscaler", "rke2-coredns", "rancher/hardened-cluster-autoscaler", "v1.10.3")
+	values := renderValuesContent(mustComponent(t, "rke2-coredns-cluster-autoscaler"), "rancher/hardened-cluster-autoscaler", "v1.10.3")
 
 	if !strings.Contains(values, "autoscaler:") || !strings.Contains(values, "image:") {
 		t.Fatalf("expected coredns-cluster-autoscaler values to patch autoscaler.image keys, got:\n%s", values)
@@ -135,5 +136,16 @@ func TestRenderValuesContent_CoreDNSClusterAutoscalerUsesAutoscalerImageKeys(t *
 
 	if !strings.Contains(values, "repository: rancher/hardened-cluster-autoscaler") || !strings.Contains(values, "tag: v1.10.3") {
 		t.Fatalf("expected coredns-cluster-autoscaler values to include repository/tag override, got:\n%s", values)
+	}
+}
+
+func TestRenderValuesContent_DnsNodeCacheUsesNodelocalImageKeys(t *testing.T) {
+	values := renderValuesContent(mustComponent(t, "rke2-dns-node-cache"), "rancher/hardened-dns-node-cache", "1.26.7-build20260310")
+
+	if !strings.Contains(values, "nodelocal:") || !strings.Contains(values, "image:") {
+		t.Fatalf("expected dns-node-cache values to patch nodelocal.image keys, got:\n%s", values)
+	}
+	if !strings.Contains(values, "repository: rancher/hardened-dns-node-cache") || !strings.Contains(values, "tag: 1.26.7-build20260310") {
+		t.Fatalf("expected dns-node-cache values to include repository/tag override, got:\n%s", values)
 	}
 }

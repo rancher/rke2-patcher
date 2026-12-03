@@ -373,15 +373,18 @@ func TestCLIPatchesBlockTheController(t *testing.T) {
 	requireCondition(t, h.get("rke2-traefik"), v1alpha1.ConditionApplied, metav1.ConditionTrue, "Applied")
 }
 
-// rke2-dns-node-cache would write CoreDNS's image key: the chart layout check refuses it
-func TestComponentWithMismatchedChartLayoutIsBlocked(t *testing.T) {
+// rke2-dns-node-cache writes nodelocal.image in the shared rke2-coredns chart, and its tags
+// (e.g. "1.26.8-build20260416") have no "v" prefix: it patches correctly rather than being
+// blocked as a chart-layout mismatch.
+func TestDnsNodeCacheIsPatchable(t *testing.T) {
 	h := newHarness(t, imagePatch("rke2-dns-node-cache", "1.26.8-build20260416"))
+	h.cluster.tags = append(h.cluster.tags, "1.26.8-build20260416")
 
 	h.reconcile("rke2-dns-node-cache")
 
-	requireCondition(t, h.get("rke2-dns-node-cache"), v1alpha1.ConditionBlocked, metav1.ConditionTrue, "ChartLayoutMismatch")
-	if len(h.cluster.hcc) != 0 {
-		t.Fatalf("blocked patch changed the cluster: %v", h.cluster.hcc)
+	requireCondition(t, h.get("rke2-dns-node-cache"), v1alpha1.ConditionApplied, metav1.ConditionTrue, "Applied")
+	if tag, _ := h.cluster.hccValue(t, "rke2-coredns", "nodelocal", "image", "tag"); tag != "1.26.8-build20260416" {
+		t.Fatalf("HelmChartConfig nodelocal.image.tag = %v, want 1.26.8-build20260416", tag)
 	}
 }
 

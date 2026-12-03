@@ -70,12 +70,16 @@ func ParseTag(tagName string) (Tag, bool) {
 		return Tag{}, false
 	}
 
-	if !strings.HasPrefix(name, "v") {
-		return Tag{}, false
+	// The "v" prefix is the common case (v1.2.3-build...) but isn't universal - e.g.
+	// rke2-dns-node-cache's tags look like "1.26.7-build20260310". Strip it only when present;
+	// a version-shaped name without it still has to pass the major.minor.patch parse below.
+	start := 0
+	if strings.HasPrefix(name, "v") {
+		start = 1
 	}
 
 	build := 0
-	versionAndFlavor := name[1:]
+	versionAndFlavor := name[start:]
 	buildMarker := "-build"
 	if buildIndex := strings.LastIndex(name, buildMarker); buildIndex > 1 {
 		if buildIndex+len(buildMarker) >= len(name) {
@@ -88,7 +92,7 @@ func ParseTag(tagName string) (Tag, bool) {
 			return Tag{}, false
 		}
 		build = parsedBuild
-		versionAndFlavor = name[1:buildIndex]
+		versionAndFlavor = name[start:buildIndex]
 	}
 
 	versionCore := versionAndFlavor
