@@ -42,11 +42,10 @@ func generateStateWrite(componentName string, currentTag string, targetTag strin
 		return patchStateWrite{}, err
 	}
 
-	for _, entry := range current.Entries {
-		if strings.TrimSpace(entry.ClusterVersion) != clusterVersion {
-			componentName := components.CLIName(entry.Component)
-			return patchStateWrite{}, fmt.Errorf("refusing to patch: active patch for component %q from RKE2 %s exists; run 'rke2-patcher image-reconcile %s' first", componentName, entry.ClusterVersion, componentName)
-		}
+	if stale := clistate.StaleKeys(current, clusterVersion); len(stale) > 0 {
+		entry := current.Entries[stale[0]]
+		componentName := components.CLIName(entry.Component)
+		return patchStateWrite{}, fmt.Errorf("refusing to patch: active patch for component %q from RKE2 %s exists; run 'rke2-patcher image-reconcile %s' first", componentName, entry.ClusterVersion, componentName)
 	}
 
 	entryKey := clistate.EntryKey(clusterVersion, componentName)

@@ -115,11 +115,17 @@ func EntriesForComponent(state State, componentName string) []string {
 	return keys
 }
 
+// IsStale reports whether entry was recorded against a different RKE2 version than
+// currentVersion, and so must be reconciled before any new patch can proceed.
+func IsStale(entry Entry, currentVersion string) bool {
+	return strings.TrimSpace(entry.ClusterVersion) != currentVersion
+}
+
 // StaleKeys returns the keys of entries recorded on a different RKE2 version
 func StaleKeys(state State, currentVersion string) []string {
 	var keys []string
 	for key, entry := range state.Entries {
-		if strings.TrimSpace(entry.ClusterVersion) != currentVersion {
+		if IsStale(entry, currentVersion) {
 			keys = append(keys, key)
 		}
 	}

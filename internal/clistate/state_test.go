@@ -53,6 +53,33 @@ func TestPersistKeepsBaselineAndRetriesConflicts(t *testing.T) {
 	}
 }
 
+func TestIsStale(t *testing.T) {
+	if IsStale(Entry{ClusterVersion: "v1.35.2+rke2r1"}, "v1.35.2+rke2r1") {
+		t.Fatal("expected an entry on the current version to not be stale")
+	}
+	if !IsStale(Entry{ClusterVersion: "v1.35.1+rke2r1"}, "v1.35.2+rke2r1") {
+		t.Fatal("expected an entry on a different version to be stale")
+	}
+}
+
+func TestStaleKeys(t *testing.T) {
+	state := State{Entries: map[string]Entry{
+		"v1.35.1+rke2r1|rke2-traefik": {ClusterVersion: "v1.35.1+rke2r1"},
+		"v1.35.2+rke2r1|rke2-flannel": {ClusterVersion: "v1.35.2+rke2r1"},
+		"v1.35.1+rke2r1|rke2-calico":  {ClusterVersion: "v1.35.1+rke2r1"},
+	}}
+
+	keys := StaleKeys(state, "v1.35.2+rke2r1")
+	if len(keys) != 2 {
+		t.Fatalf("expected 2 stale keys, got %d: %v", len(keys), keys)
+	}
+	for _, k := range keys {
+		if state.Entries[k].ClusterVersion == "v1.35.2+rke2r1" {
+			t.Fatalf("expected only non-current-version entries to be stale, got: %s", k)
+		}
+	}
+}
+
 func TestHelmChartConfigNameForSharedCharts(t *testing.T) {
 	cases := map[string]string{
 		"rke2-traefik":                    "rke2-traefik",

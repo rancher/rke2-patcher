@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/rancher/rke2-patcher/internal/clistate"
 	"github.com/rancher/rke2-patcher/internal/components"
@@ -307,11 +306,11 @@ func runReconcile(component components.Component, autoApprove bool) error {
 		if !components.SameComponent(entry.Component, component.Name) {
 			continue
 		}
-		if strings.TrimSpace(entry.ClusterVersion) == currentVersion {
-			currentKeys = append(currentKeys, key)
+		if clistate.IsStale(entry, currentVersion) {
+			staleKeys = append(staleKeys, key)
 			continue
 		}
-		staleKeys = append(staleKeys, key)
+		currentKeys = append(currentKeys, key)
 	}
 
 	if len(staleKeys) == 0 {
