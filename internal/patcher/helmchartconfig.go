@@ -312,10 +312,7 @@ func mergeValuesContent(existing string, incoming string) (string, error) {
 
 	// Indent each line by 4 spaces to match the original style
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	for i, line := range lines {
-		lines[i] = "    " + line
-	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(indent(lines, indentWidth), "\n"), nil
 }
 
 func SubtractPatcherValuesContent(existingFileContent, generatedValuesContent string) (string, error) {
@@ -356,10 +353,7 @@ func SubtractPatcherValuesContent(existingFileContent, generatedValuesContent st
 		}
 		// Indent each line by 4 spaces to match the original style
 		lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-		for i, line := range lines {
-			lines[i] = "    " + line
-		}
-		updatedSpec.ValuesContent = strings.Join(lines, "\n")
+		updatedSpec.ValuesContent = strings.Join(indent(lines, indentWidth), "\n")
 	}
 
 	existingHcc.Spec = updatedSpec
