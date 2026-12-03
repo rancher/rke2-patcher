@@ -1,6 +1,6 @@
 image:
   repository: rancher/rke2-patcher
-  tag: v1.3.2
+  tag: v1.3.3
   pullPolicy: IfNotPresent
 
 # Run the ImagePatch controller (declarative patching). The CLI is still available in the
