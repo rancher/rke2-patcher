@@ -40,12 +40,10 @@ const (
 	dnsNodeCacheComponent  = "rke2-dns-node-cache"
 	dnsNodeCacheDaemonSet  = "node-local-dns"
 	dnsNodeCacheRepository = "rancher/hardened-dns-node-cache"
-	dnsNodeCacheManualTag  = "v0.0.0-manual-edit-dns-node-cache"
 
 	autoscalerComponent  = "rke2-coredns-cluster-autoscaler"
 	autoscalerDeployment = "rke2-coredns-rke2-coredns-autoscaler"
 	autoscalerRepository = "rancher/hardened-cluster-autoscaler"
-	autoscalerManualTag  = "v0.0.0-manual-edit-autoscaler"
 
 	reconcileTimeout = 5 * time.Minute
 	driftTimeout     = 2 * time.Minute
@@ -88,6 +86,7 @@ var _ = Describe("Manual HelmChartConfig edits on a shared chart", Ordered, func
 	}
 
 	var dnsNodeCacheAppliedTag, autoscalerAppliedTag string
+	var dnsNodeCacheBaselineTag, autoscalerBaselineTag string
 
 	// ── Step 1: install, verify rke2-dns-node-cache is running ──────────────
 	Context("Setup cluster", func() {
@@ -135,6 +134,8 @@ var _ = Describe("Manual HelmChartConfig edits on a shared chart", Ordered, func
 				g.Expect(err).NotTo(HaveOccurred())
 				dnsNodeCacheAppliedTag = dnsImgPatch.Status.AppliedTag
 				g.Expect(dnsNodeCacheAppliedTag).NotTo(BeEmpty())
+				dnsNodeCacheBaselineTag = dnsImgPatch.Status.BaselineTag
+				g.Expect(dnsNodeCacheBaselineTag).NotTo(BeEmpty())
 
 				tag, err := tc.GetRunningImageTag("kube-system", "daemonset", dnsNodeCacheDaemonSet, dnsNodeCacheRepository)
 				g.Expect(err).NotTo(HaveOccurred())
@@ -144,6 +145,8 @@ var _ = Describe("Manual HelmChartConfig edits on a shared chart", Ordered, func
 				g.Expect(err).NotTo(HaveOccurred())
 				autoscalerAppliedTag = autoscalerImgPatch.Status.AppliedTag
 				g.Expect(autoscalerAppliedTag).NotTo(BeEmpty())
+				autoscalerBaselineTag = autoscalerImgPatch.Status.BaselineTag
+				g.Expect(autoscalerBaselineTag).NotTo(BeEmpty())
 
 				tag, err = tc.GetRunningImageTag("kube-system", "deployment", autoscalerDeployment, autoscalerRepository)
 				g.Expect(err).NotTo(HaveOccurred())
@@ -165,12 +168,17 @@ var _ = Describe("Manual HelmChartConfig edits on a shared chart", Ordered, func
 			}
 			Expect(yaml.Unmarshal([]byte(hcc), &parsed)).To(Succeed())
 
+			// The "manual edit" moves each component back to its real, already-pulled baseline
+			// tag - not a fabricated one. A nonexistent tag would cause an ImagePullBackOff,
+			// which starves the controller of a running image to read and masks the
+			// ConflictingOverride/DriftCorrected behavior this suite is actually testing.
+			//
 			// ReplaceAll: rke2-dns-node-cache's tag appears at both nodelocal.image.tag and
 			// nodelocal.initimage.tag.
-			newValuesContent := strings.ReplaceAll(parsed.Spec.ValuesContent, "tag: "+dnsNodeCacheAppliedTag, "tag: "+dnsNodeCacheManualTag)
+			newValuesContent := strings.ReplaceAll(parsed.Spec.ValuesContent, "tag: "+dnsNodeCacheAppliedTag, "tag: "+dnsNodeCacheBaselineTag)
 			Expect(newValuesContent).NotTo(Equal(parsed.Spec.ValuesContent), "expected to find rke2-dns-node-cache's applied tag in the HelmChartConfig")
-			newValuesContent = strings.ReplaceAll(newValuesContent, "tag: "+autoscalerAppliedTag, "tag: "+autoscalerManualTag)
-			Expect(newValuesContent).To(ContainSubstring(autoscalerManualTag), "expected to find the autoscaler's applied tag in the HelmChartConfig")
+			newValuesContent = strings.ReplaceAll(newValuesContent, "tag: "+autoscalerAppliedTag, "tag: "+autoscalerBaselineTag)
+			Expect(newValuesContent).To(ContainSubstring(autoscalerBaselineTag), "expected to find the autoscaler's applied tag in the HelmChartConfig")
 
 			// Change the values and drop rke2-dns-node-cache's managed annotation in a single
 			// JSON Patch request, so the controller cannot reconcile between the two - observing
