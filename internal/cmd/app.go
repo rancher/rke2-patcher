@@ -15,9 +15,8 @@ import (
 const usageExitCode = 2
 
 var (
-	clusterVersionResolver    = kube.ClusterVersion
-	primeHelmChartLister      = kube.ListHelmChartsByIdentity
-	primeEnabledFromHelmChart = kube.ExtractPrimeEnabledFromHelmChart
+	clusterVersionResolver = kube.ClusterVersion
+	primeEnabledChecker    = kube.IsPrimeEnabled
 )
 
 // BuildCLIApp constructs and returns the CLI application.
@@ -240,19 +239,15 @@ func requirePrimeCluster(component components.Component) error {
 	chartName := component.HelmChartConfigName
 	const chartNamespace = "kube-system"
 
-	charts, err := primeHelmChartLister(chartName, chartNamespace)
+	enabled, err := primeEnabledChecker(chartName, chartNamespace)
 	if err != nil {
 		return fmt.Errorf("failed to query HelmChart for prime check: %w", err)
 	}
-
-	for _, chart := range charts {
-		enabled, err := primeEnabledFromHelmChart(chart.Content)
-		if err == nil && enabled {
-			return nil
-		}
+	if !enabled {
+		return fmt.Errorf("rke2-patcher can only be used in prime RKE2 clusters (prime.enabled must be true)")
 	}
 
-	return fmt.Errorf("rke2-patcher can only be used in prime RKE2 clusters (prime.enabled must be true)")
+	return nil
 }
 
 // printUsage prints a help menu describing how the tool must be used

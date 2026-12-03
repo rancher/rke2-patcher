@@ -70,16 +70,7 @@ func DefaultOperations(stateNamespace string) Operations {
 	return Operations{
 		ClusterVersion: kube.ClusterVersion,
 		PrimeEnabled: func(chartName string) (bool, error) {
-			charts, err := kube.ListHelmChartsByIdentity(chartName, helmChartConfigNamespace)
-			if err != nil {
-				return false, err
-			}
-			for _, chart := range charts {
-				if enabled, err := kube.ExtractPrimeEnabledFromHelmChart(chart.Content); err == nil && enabled {
-					return true, nil
-				}
-			}
-			return false, nil
+			return kube.IsPrimeEnabled(chartName, helmChartConfigNamespace)
 		},
 		RunningImages: func(component components.Component) ([]kube.PodImageSummary, error) {
 			return kube.ListRunningImages(component.Workload, component.Repository)

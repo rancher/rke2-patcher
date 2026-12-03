@@ -12,7 +12,6 @@ import (
 
 	"github.com/rancher/rke2-patcher/internal/components"
 	"github.com/rancher/rke2-patcher/internal/cve"
-	"github.com/rancher/rke2-patcher/internal/kube"
 	"github.com/rancher/rke2-patcher/internal/registry"
 	cli "github.com/urfave/cli/v2"
 )
@@ -65,14 +64,14 @@ func TestRenderCVESummaryIncludesSeverity(t *testing.T) {
 }
 
 func TestComponentCommandsRequirePrimeCluster(t *testing.T) {
-	originalLister := primeHelmChartLister
-	primeHelmChartLister = func(name, namespace string) ([]kube.HelmChartObject, error) {
+	originalChecker := primeEnabledChecker
+	primeEnabledChecker = func(name, namespace string) (bool, error) {
 		if name != "rke2-traefik" || namespace != "kube-system" {
 			t.Fatalf("unexpected HelmChart identity: %s/%s", namespace, name)
 		}
-		return []kube.HelmChartObject{{Content: `{"spec":{"set":{"global.prime.enabled":false}}}`}}, nil
+		return false, nil
 	}
-	t.Cleanup(func() { primeHelmChartLister = originalLister })
+	t.Cleanup(func() { primeEnabledChecker = originalChecker })
 
 	commands := []struct {
 		name string
@@ -105,11 +104,11 @@ func TestComponentCommandsRequirePrimeCluster(t *testing.T) {
 }
 
 func TestRequirePrimeClusterAllowsEnabledChart(t *testing.T) {
-	originalLister := primeHelmChartLister
-	primeHelmChartLister = func(_, _ string) ([]kube.HelmChartObject, error) {
-		return []kube.HelmChartObject{{Content: `{"spec":{"set":{"global.prime.enabled":true}}}`}}, nil
+	originalChecker := primeEnabledChecker
+	primeEnabledChecker = func(_, _ string) (bool, error) {
+		return true, nil
 	}
-	t.Cleanup(func() { primeHelmChartLister = originalLister })
+	t.Cleanup(func() { primeEnabledChecker = originalChecker })
 
 	component, err := components.Resolve("rke2-traefik")
 	if err != nil {
