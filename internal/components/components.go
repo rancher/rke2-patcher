@@ -70,7 +70,13 @@ var registry = map[string]Component{
 			Namespace: "kube-system",
 			Name:      "node-local-dns",
 		},
-		ImagePaths: []ImagePath{{Prefix: []string{"nodelocal", "image"}}},
+		// node-local-dns's chart has two image fields: "image" (the node-cache container) and
+		// "initimage" (the wait-coredns init container) - both must move together, or rollout
+		// detection (which scans init containers too) never sees a fully-patched pod.
+		ImagePaths: []ImagePath{
+			{Prefix: []string{"nodelocal", "image"}},
+			{Prefix: []string{"nodelocal", "initimage"}},
+		},
 	},
 	"rke2-metrics-server": {
 		Repository:          "rancher/hardened-k8s-metrics-server",

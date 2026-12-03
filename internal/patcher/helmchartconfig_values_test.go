@@ -142,10 +142,10 @@ func TestRenderValuesContent_CoreDNSClusterAutoscalerUsesAutoscalerImageKeys(t *
 func TestRenderValuesContent_DnsNodeCacheUsesNodelocalImageKeys(t *testing.T) {
 	values := renderValuesContent(mustComponent(t, "rke2-dns-node-cache"), "rancher/hardened-dns-node-cache", "1.26.7-build20260310")
 
-	if !strings.Contains(values, "nodelocal:") || !strings.Contains(values, "image:") {
-		t.Fatalf("expected dns-node-cache values to patch nodelocal.image keys, got:\n%s", values)
+	if !strings.Contains(values, "nodelocal:") || !strings.Contains(values, "image:") || !strings.Contains(values, "initimage:") {
+		t.Fatalf("expected dns-node-cache values to patch both nodelocal.image and nodelocal.initimage keys, got:\n%s", values)
 	}
-	if !strings.Contains(values, "repository: rancher/hardened-dns-node-cache") || !strings.Contains(values, "tag: 1.26.7-build20260310") {
-		t.Fatalf("expected dns-node-cache values to include repository/tag override, got:\n%s", values)
+	if strings.Count(values, "repository: rancher/hardened-dns-node-cache") != 2 || strings.Count(values, "tag: 1.26.7-build20260310") != 2 {
+		t.Fatalf("expected dns-node-cache values to include repository/tag override at both image and initimage, got:\n%s", values)
 	}
 }

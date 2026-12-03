@@ -71,7 +71,8 @@ func newFakeCluster() *fakeCluster {
 			"rke2-traefik": "image:\n  repository: rancher/hardened-traefik\n  tag: " + baselineTag + "\n",
 			"rke2-coredns": "image:\n  repository: rancher/hardened-coredns\n  tag: v1.14.2-build20260310\n" +
 				"autoscaler:\n  image:\n    repository: rancher/hardened-cluster-autoscaler\n    tag: v1.10.1-build20260801\n" +
-				"nodelocal:\n  image:\n    repository: rancher/hardened-dns-node-cache\n    tag: 1.26.7-build20260310\n",
+				"nodelocal:\n  image:\n    repository: rancher/hardened-dns-node-cache\n    tag: 1.26.7-build20260310\n" +
+				"  initimage:\n    repository: rancher/hardened-dns-node-cache\n    tag: 1.26.7-build20260310\n",
 		},
 		cli: clistate.State{Entries: map[string]clistate.Entry{}},
 		hcc: map[string]*kube.HelmChartConfigObject{},
@@ -385,6 +386,11 @@ func TestDnsNodeCacheIsPatchable(t *testing.T) {
 	requireCondition(t, h.get("rke2-dns-node-cache"), v1alpha1.ConditionApplied, metav1.ConditionTrue, "Applied")
 	if tag, _ := h.cluster.hccValue(t, "rke2-coredns", "nodelocal", "image", "tag"); tag != "1.26.8-build20260416" {
 		t.Fatalf("HelmChartConfig nodelocal.image.tag = %v, want 1.26.8-build20260416", tag)
+	}
+	// initimage (the wait-coredns init container) must move together with image, or rollout
+	// detection - which scans init containers too - never sees a fully-patched pod.
+	if tag, _ := h.cluster.hccValue(t, "rke2-coredns", "nodelocal", "initimage", "tag"); tag != "1.26.8-build20260416" {
+		t.Fatalf("HelmChartConfig nodelocal.initimage.tag = %v, want 1.26.8-build20260416", tag)
 	}
 }
 

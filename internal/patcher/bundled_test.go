@@ -22,6 +22,9 @@ nodelocal:
   image:
     repository: rancher/hardened-dns-node-cache
     tag: "1.26.7-build20260310"
+  initimage:
+    repository: rancher/hardened-dns-node-cache
+    tag: "1.26.7-build20260310"
 `
 	canalChartValues = `
 flannel:
