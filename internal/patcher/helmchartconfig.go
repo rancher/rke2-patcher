@@ -209,16 +209,11 @@ func ensureProperIndentation(content string) string {
 	if strings.TrimSpace(trimmed) == "" {
 		return ""
 	}
-	if isProperlyIndented(trimmed) {
+	lines := strings.Split(trimmed, "\n")
+	if isIndented(lines, indentWidth) {
 		return trimmed
 	}
-	lines := strings.Split(trimmed, "\n")
-	for i, line := range lines {
-		if strings.TrimSpace(line) != "" {
-			lines[i] = "    " + line
-		}
-	}
-	return strings.Join(lines, "\n")
+	return strings.Join(indent(lines, indentWidth), "\n")
 }
 
 // isProperlyIndented checks if all non-empty lines start with at least 4 spaces.
@@ -227,16 +222,7 @@ func isProperlyIndented(content string) bool {
 	if strings.TrimSpace(content) == "" {
 		return true // Empty is considered "properly indented"
 	}
-	lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
-	for _, line := range lines {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if !strings.HasPrefix(line, "    ") {
-			return false
-		}
-	}
-	return true
+	return isIndented(strings.Split(strings.TrimRight(content, "\n"), "\n"), indentWidth)
 }
 
 // normalizeValuesContent parses YAML content, re-marshals it, and adds proper indentation.
@@ -257,11 +243,7 @@ func normalizeValuesContent(content string) (string, error) {
 	}
 
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	for i, line := range lines {
-		lines[i] = "    " + line
-	}
-
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(indent(lines, indentWidth), "\n"), nil
 }
 
 // deindentValuesContent removes one top-level indentation layer (4 spaces).
@@ -272,29 +254,7 @@ func deindentValuesContent(content string) string {
 	}
 
 	lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
-	allIndented := true
-	for _, line := range lines {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if !strings.HasPrefix(line, "    ") {
-			allIndented = false
-			break
-		}
-	}
-
-	if !allIndented {
-		return content
-	}
-
-	for i, line := range lines {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		lines[i] = strings.TrimPrefix(line, "    ")
-	}
-
-	return strings.Join(lines, "\n")
+	return strings.Join(dedent(lines, indentWidth), "\n")
 }
 
 func mergeValuesContent(existing string, incoming string) (string, error) {
@@ -352,10 +312,7 @@ func mergeValuesContent(existing string, incoming string) (string, error) {
 
 	// Indent each line by 4 spaces to match the original style
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	for i, line := range lines {
-		lines[i] = "    " + line
-	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(indent(lines, indentWidth), "\n"), nil
 }
 
 func SubtractPatcherValuesContent(existingFileContent, generatedValuesContent string) (string, error) {
@@ -396,10 +353,7 @@ func SubtractPatcherValuesContent(existingFileContent, generatedValuesContent st
 		}
 		// Indent each line by 4 spaces to match the original style
 		lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-		for i, line := range lines {
-			lines[i] = "    " + line
-		}
-		updatedSpec.ValuesContent = strings.Join(lines, "\n")
+		updatedSpec.ValuesContent = strings.Join(indent(lines, indentWidth), "\n")
 	}
 
 	existingHcc.Spec = updatedSpec
