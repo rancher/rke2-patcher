@@ -180,6 +180,22 @@ func runImageListWithCVEs(component components.Component, runningImages []kube.P
 	return nil
 }
 
+// resolveCurrentImageForPatch reads what's currently running, for display and to preserve a
+// registry-mirror prefix when writing the patch. It is deliberately non-fatal: whether a pod
+// has caught up with a previous patch has no bearing on whether a new patch can be computed
+// from declared state (baseline/lastApplied) - e.g. right after an RKE2 upgrade, before any
+// pod has restarted with the new image, there may be no running pods to read at all. A missing
+// or errored pod read only degrades the informational output, falling back to the component's
+// own canonical repository.
+func resolveCurrentImageForPatch(runningImages []kube.PodImageSummary, runningImagesErr error, componentRepository string) (runningImage string, currentImageName string, currentImageTag string) {
+	if runningImagesErr != nil || len(runningImages) == 0 {
+		return "unknown (no running pods found)", componentRepository, "unknown"
+	}
+	runningImage = runningImages[0].Image
+	currentImageName, currentImageTag = kube.SplitImage(runningImage)
+	return runningImage, currentImageName, currentImageTag
+}
+
 // runImagePatch attempts to patch the running image of the component to a new tag by writing a HelmChartConfig manifest
 // with the new image, handling potential conflicts with existing HelmChartConfigs and respecting patch limits
 func runImagePatch(component components.Component, options imagePatchOptions) error {
@@ -187,15 +203,29 @@ func runImagePatch(component components.Component, options imagePatchOptions) er
 		return err
 	}
 
-	runningImages, err := kube.ListRunningImages(component.Workload, component.Repository)
+	runningImages, runningImagesErr := kube.ListRunningImages(component.Workload, component.Repository)
+	runningImage, currentImageName, currentImageTag := resolveCurrentImageForPatch(runningImages, runningImagesErr, component.Repository)
+
+	clusterVersion, err := clusterVersionResolver()
 	if err != nil {
-		return fmt.Errorf("running image unavailable: %w", err)
+		return fmt.Errorf("failed to resolve cluster version: %w", err)
 	}
 
-	runningImage := runningImages[0].Image
-	currentImageName, currentImageTag := kube.SplitImage(runningImage)
+	chartValues, err := kube.BundledChartValues(component.HelmChartConfigName)
+	if err != nil {
+		return fmt.Errorf("failed to read the bundled chart values: %w", err)
+	}
+	baseline, err := patcher.BundledImageTag(component, chartValues)
+	if err != nil {
+		return fmt.Errorf("cannot patch %s safely: %w", component.Name, err)
+	}
 
-	targetTagName, err := resolvePatchTargetTagForTarget(component.Name, component.Repository, currentImageTag, options.TargetTag)
+	lastApplied, err := lastAppliedTag(component.Name, clusterVersion)
+	if err != nil {
+		return err
+	}
+
+	targetTagName, err := resolvePatchTargetTagForTarget(component.Name, component.Repository, baseline, lastApplied, options.TargetTag)
 	if err != nil {
 		return err
 	}
@@ -216,6 +246,17 @@ func runImagePatch(component components.Component, options imagePatchOptions) er
 	conflict, err := kube.GetHelmChartConfigByIdentity(targetName, targetNamespace)
 	if err != nil {
 		return err
+	}
+
+	// Without a running pod to read, currentImageName fell back to the component's plain
+	// canonical repository. If a previous patch already set a different (e.g. mirrored)
+	// repository, keep it instead of silently overwriting it with the canonical one.
+	if (runningImagesErr != nil || len(runningImages) == 0) && conflict != nil {
+		if preserved, found, err := patcher.AppliedImageRepository(conflict.Content, component); err == nil && found && preserved != currentImageName {
+			currentImageName = preserved
+			generatedContent, generatedValuesContent = patcher.BuildHelmChartConfig(component, currentImageName, targetTagName)
+			contentToWrite = generatedContent
+		}
 	}
 
 	if conflict != nil {
@@ -265,7 +306,7 @@ func runImagePatch(component components.Component, options imagePatchOptions) er
 		}
 	}
 
-	stateWrite, err := generateStateWrite(component.Name, currentImageTag, targetTagName, generatedValuesContent)
+	stateWrite, err := generateStateWrite(component.Name, baseline, targetTagName, generatedValuesContent)
 	if err != nil {
 		return err
 	}

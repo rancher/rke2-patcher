@@ -55,27 +55,52 @@ func BundledImageTag(component components.Component, chartValues map[string]any)
 	return bundledTag, nil
 }
 
-// AppliedImageTag reads the image tag a HelmChartConfig currently sets for a component, at
-// the paths the patcher writes. It returns false if the values are not set.
-func AppliedImageTag(content string, component components.Component) (string, bool, error) {
+// appliedValues parses a HelmChartConfig's valuesContent and returns it alongside the chart
+// value paths the patcher writes a component's image at. values is nil (with no error) when
+// content is empty or the component has no declared image paths - there is nothing applied yet.
+func appliedValues(content string, component components.Component) (map[string]any, [][]string, error) {
 	if strings.TrimSpace(content) == "" {
-		return "", false, nil
+		return nil, nil, nil
 	}
 	hcc, err := parseSingleHelmChartConfig(content)
 	if err != nil {
-		return "", false, err
+		return nil, nil, err
 	}
 	values := map[string]any{}
 	if err := yaml.Unmarshal([]byte(hcc.Spec.ValuesContent), &values); err != nil {
-		return "", false, fmt.Errorf("failed to parse valuesContent: %w", err)
+		return nil, nil, fmt.Errorf("failed to parse valuesContent: %w", err)
 	}
 
 	paths := ImageTagPaths(component)
 	if len(paths) == 0 {
-		return "", false, nil
+		return nil, nil, nil
+	}
+	return values, paths, nil
+}
+
+// AppliedImageTag reads the image tag a HelmChartConfig currently sets for a component, at
+// the paths the patcher writes. It returns false if the values are not set.
+func AppliedImageTag(content string, component components.Component) (string, bool, error) {
+	values, paths, err := appliedValues(content, component)
+	if err != nil || values == nil {
+		return "", false, err
 	}
 	tag, found := lookupString(values, paths[0])
 	return tag, found && tag != "", nil
+}
+
+// AppliedImageRepository reads the image repository a HelmChartConfig currently sets for a
+// component, at the paths the patcher writes. It returns false if the values are not set. Used
+// to preserve a custom/mirrored repository a previous patch already applied, for the rare case
+// where the running pod - the usual source of the current repository - cannot be read.
+func AppliedImageRepository(content string, component components.Component) (string, bool, error) {
+	values, paths, err := appliedValues(content, component)
+	if err != nil || values == nil {
+		return "", false, err
+	}
+	repositoryPath := append(append([]string(nil), paths[0][:len(paths[0])-1]...), "repository")
+	repo, found := lookupString(values, repositoryPath)
+	return repo, found && repo != "", nil
 }
 
 func lookupString(values map[string]any, path []string) (string, bool) {

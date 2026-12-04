@@ -40,8 +40,10 @@ func TestIngressNginxCanMoveToNewerMinorButNotMajor(t *testing.T) {
 	if err := ValidateExplicitTarget("rke2-ingress-nginx", "v1.14.5-prime3", "v1.15.1-prime5", available); err != nil {
 		t.Fatalf("ingress-nginx newer minor tag was refused: %v", err)
 	}
-	if reason := reasonOf(ValidateExplicitTarget("rke2-ingress-nginx", "v1.14.5-prime3", "v1.13.9-build20261001", available)); reason != ReasonMinorVersionChange {
-		t.Fatalf("older minor version with newer build: reason %q, want %q", reason, ReasonMinorVersionChange)
+	// A newer build date never outweighs a lower release line: this is caught by the
+	// "not newer than baseline" check itself now, before the minor-line check even runs.
+	if reason := reasonOf(ValidateExplicitTarget("rke2-ingress-nginx", "v1.14.5-prime3", "v1.13.9-build20261001", available)); reason != ReasonNotNewer {
+		t.Fatalf("older minor version with newer build: reason %q, want %q", reason, ReasonNotNewer)
 	}
 	if reason := reasonOf(ValidateExplicitTarget("rke2-ingress-nginx", "v1.14.5-prime3", "v2.0.0-prime1", available)); reason != ReasonMinorVersionChange {
 		t.Fatalf("major version change: reason %q, want %q", reason, ReasonMinorVersionChange)
@@ -74,5 +76,26 @@ func TestMinorVersionChangeUsesCLIWording(t *testing.T) {
 	err := ValidateAgainstBaseline("rke2-traefik", "v8.4.0-build20260205", "v8.5.0-build20260410")
 	if err == nil || !strings.Contains(err.Error(), "refusing to patch: moving to a newer minor release is not supported") {
 		t.Fatalf("unexpected message: %v", err)
+	}
+}
+
+// A tag's build number is only a tiebreaker within the same major.minor.patch line, never a
+// substitute for it. Flavor-only tags (e.g. ingress-nginx's "-prime3", which carries no build
+// date and so parses with Build 0) must not be outranked by a lower release line just because
+// that lower line happens to carry a larger build number.
+func TestValidateNotOlderThanCurrentRejectsLowerReleaseLineWithNewerBuild(t *testing.T) {
+	err := ValidateNotOlderThanCurrent("v1.15.1-prime3", "v1.14.9-build20261001")
+	if err == nil {
+		t.Fatal("expected a lower minor line with a newer build date to be refused as older, got nil")
+	}
+	if reason := reasonOf(err); reason != ReasonNotNewer {
+		t.Fatalf("reason = %q, want %q", reason, ReasonNotNewer)
+	}
+}
+
+func TestOrderTagsRanksReleaseLineAboveBuildNumber(t *testing.T) {
+	ordered := OrderTags([]string{"v1.14.9-build20261001", "v1.15.1-prime3"})
+	if len(ordered) != 2 || ordered[0] != "v1.15.1-prime3" {
+		t.Fatalf("expected v1.15.1-prime3 to sort as newest despite its lower build number, got %v", ordered)
 	}
 }
