@@ -29,8 +29,8 @@ func patchStore() clistate.Store {
 	}
 }
 
-// generateStateWrite creates a patchStateWrite object representing the intent to patch a component from currentTag to targetTag
-func generateStateWrite(componentName string, currentTag string, targetTag string, generatedValuesContent string) (patchStateWrite, error) {
+// generateStateWrite creates a patchStateWrite object representing the intent to patch a component to targetTag, recording baseline (the bundled tag read live from the HelmChart at patch time) alongside it
+func generateStateWrite(componentName string, baseline string, targetTag string, generatedValuesContent string) (patchStateWrite, error) {
 	clusterVersion, err := clusterVersionResolver()
 	if err != nil {
 		return patchStateWrite{}, fmt.Errorf("failed to resolve cluster version for patch eligibility check: %w", err)
@@ -49,7 +49,7 @@ func generateStateWrite(componentName string, currentTag string, targetTag strin
 	}
 
 	entryKey := clistate.EntryKey(clusterVersion, componentName)
-	baselineTag := currentTag
+	baselineTag := baseline
 	if existing, found := current.Entries[entryKey]; found {
 		// Keep the first observed baseline tag for this cluster version.
 		if strings.TrimSpace(existing.BaselineTag) != "" {
@@ -109,6 +109,23 @@ func patchStateNamespace() string {
 
 func staleEntryKeys(s patchState, currentVersion string) []string {
 	return clistate.StaleKeys(s, currentVersion)
+}
+
+// lastAppliedTag returns the tag the CLI last recorded patching componentName to, at the given
+// cluster version, or "" if no such patch has been recorded yet. This is the CLI's own
+// persisted equivalent of the controller's imgPatch.Status.AppliedTag: the declared "last
+// applied" fact a new patch request's rollback floor is checked against.
+func lastAppliedTag(componentName string, clusterVersion string) (string, error) {
+	state, _, err := loadPatchStateFromBackend(patchStateNamespace())
+	if err != nil {
+		return "", err
+	}
+
+	entry, found := state.Entries[clistate.EntryKey(clusterVersion, componentName)]
+	if !found {
+		return "", nil
+	}
+	return entry.PatchedToTag, nil
 }
 
 // removeEntriesFromState removes entries from the patch state in Kubernetes ConfigMap,

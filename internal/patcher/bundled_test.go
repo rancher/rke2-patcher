@@ -177,6 +177,31 @@ func TestEveryRegisteredComponentHasImagePaths(t *testing.T) {
 	}
 }
 
+func TestAppliedImageRepository_ReadsMirroredRepository(t *testing.T) {
+	existingContent := `apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: rke2-traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    image:
+      repository: myregistry.example.com/myorg/renamed-traefik
+      tag: v3.4.0
+`
+	repo, found, err := AppliedImageRepository(existingContent, mustComponent(t, "rke2-traefik"))
+	if err != nil || !found || repo != "myregistry.example.com/myorg/renamed-traefik" {
+		t.Fatalf("repo=%q found=%v err=%v", repo, found, err)
+	}
+}
+
+func TestAppliedImageRepository_NoExistingContentIsNotFound(t *testing.T) {
+	repo, found, err := AppliedImageRepository("", mustComponent(t, "rke2-traefik"))
+	if err != nil || found || repo != "" {
+		t.Fatalf("expected not found for empty content, got repo=%q found=%v err=%v", repo, found, err)
+	}
+}
+
 func mustValues(t *testing.T, tag string) string {
 	t.Helper()
 	_, values := BuildHelmChartConfig(mustComponent(t, "rke2-traefik"), "rancher/hardened-traefik", tag)

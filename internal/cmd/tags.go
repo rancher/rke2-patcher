@@ -22,10 +22,6 @@ func parseComparableTag(tagName string) (comparableTag, bool) {
 	return policy.ParseTag(tagName)
 }
 
-func isNewerMinorRelease(current comparableTag, target comparableTag) bool {
-	return policy.IsNewerMinorRelease(current, target)
-}
-
 // selectTagsForCVEListing prepares a curated list. Only one previous and all the new tags but ordered
 func selectTagsForCVEListing(tags []registry.Tag, currentTag string) ([]string, string) {
 	orderedTags := orderedComparableTags(tags)
@@ -64,12 +60,43 @@ func selectTagsForCVEListing(tags []registry.Tag, currentTag string) ([]string, 
 	return ordered, previousTag
 }
 
-// resolvePatchTargetTag finds the target tag to patch to after going through the different limitations checks (mainly, new minor)
-func resolvePatchTargetTag(componentName string, repository string, currentTag string) (string, error) {
-	return resolvePatchTargetTagForTarget(componentName, repository, currentTag, "")
+// newerTag returns whichever of a and b is the newer tag, treating an empty or unparsable
+// argument as absent (so the other one wins). This is what lets the automatic-target floor
+// fall back to baseline when there is no lastApplied yet, to lastApplied when the baseline is
+// stale relative to it, and to baseline again when the baseline has since moved ahead of a
+// lastApplied recorded on an older RKE2 version.
+func newerTag(a string, b string) string {
+	if a == "" {
+		return b
+	}
+	if b == "" {
+		return a
+	}
+	aTag, aOk := policy.ParseTag(a)
+	bTag, bOk := policy.ParseTag(b)
+	if !bOk {
+		return a
+	}
+	if !aOk {
+		return b
+	}
+	if policy.CompareTags(aTag, bTag) > 0 {
+		return a
+	}
+	return b
 }
 
-func resolvePatchTargetTagForTarget(componentName string, repository string, currentTag string, requestedTarget string) (string, error) {
+// resolvePatchTargetTag finds the target tag to patch to after going through the different limitations checks (mainly, new minor)
+func resolvePatchTargetTag(componentName string, repository string, baseline string, lastApplied string) (string, error) {
+	return resolvePatchTargetTagForTarget(componentName, repository, baseline, lastApplied, "")
+}
+
+// resolvePatchTargetTagForTarget decides the tag to patch a component to. It only ever reasons
+// from declared state - baseline (the tag RKE2's HelmChart currently bundles) and lastApplied
+// (the tag the CLI last recorded patching this component to, if any) - never from what is
+// actually running on pods, since pods are just an eventually-consistent follower of that
+// declared state and may briefly lag behind it (e.g. right after an RKE2 upgrade).
+func resolvePatchTargetTagForTarget(componentName string, repository string, baseline string, lastApplied string, requestedTarget string) (string, error) {
 	tags, err := registry.ListTags(repository, 200)
 	if err != nil {
 		return "", fmt.Errorf("failed to list tags: %w", err)
@@ -79,65 +106,38 @@ func resolvePatchTargetTagForTarget(componentName string, repository string, cur
 		return "", fmt.Errorf("failed to determine ordered patchable tags")
 	}
 
-	currentIndex := -1
-	for index, tagName := range orderedTags {
-		if tagName == currentTag && currentIndex == -1 {
-			currentIndex = index
-		}
-	}
-
-	if currentIndex == -1 {
-		return "", fmt.Errorf("refusing to patch: current tag %q not found in latest observed tags", currentTag)
-	}
-
-	targetIndex := -1
+	var targetTag string
 	if requestedTarget == "" {
-		targetIndex = currentIndex - 1
-		if targetIndex < 0 {
-			return "", fmt.Errorf("refusing to patch: current tag %q is already the latest", currentTag)
-		}
-	} else {
+		floor := newerTag(baseline, lastApplied)
+
+		floorIndex := -1
 		for index, tagName := range orderedTags {
-			if tagName == requestedTarget {
-				targetIndex = index
+			if tagName == floor {
+				floorIndex = index
 				break
 			}
 		}
-		if targetIndex < 0 {
-			return "", fmt.Errorf("refusing to patch: requested target tag %q was not found in latest observed tags", requestedTarget)
+		if floorIndex == -1 {
+			return "", fmt.Errorf("refusing to patch: current tag %q not found in latest observed tags", floor)
 		}
-		if targetIndex == currentIndex {
-			return "", fmt.Errorf("refusing to patch: requested target tag %q is already running", requestedTarget)
+		if floorIndex == 0 {
+			return "", fmt.Errorf("refusing to patch: current tag %q is already the latest", floor)
 		}
-		if targetIndex > currentIndex {
-			return "", fmt.Errorf("refusing to patch: requested target tag %q is older than current tag %q", requestedTarget, currentTag)
+		targetTag = orderedTags[floorIndex-1]
+	} else {
+		if lastApplied != "" && requestedTarget == lastApplied {
+			return "", fmt.Errorf("refusing to patch: requested target tag %q is already applied", requestedTarget)
+		}
+		targetTag = requestedTarget
+	}
+
+	if lastApplied != "" {
+		if err := policy.ValidateNotOlderThanCurrent(lastApplied, targetTag); err != nil {
+			return "", err
 		}
 	}
-
-	targetTag := orderedTags[targetIndex]
-
-	currentComparable, currentParseOK := parseComparableTag(currentTag)
-	if !currentParseOK {
-		return "", fmt.Errorf("refusing to patch: current tag %q cannot be compared for minor compatibility", currentTag)
-	}
-
-	targetComparable, targetParseOK := parseComparableTag(targetTag)
-	if !targetParseOK {
-		return "", fmt.Errorf("refusing to patch: target tag %q cannot be compared for minor compatibility", targetTag)
-	}
-
-	if targetComparable.Major != currentComparable.Major {
-		return "", fmt.Errorf("refusing to patch: changing to a different major release is not supported (current: %q, target: %q)", currentTag, targetTag)
-	}
-	if targetComparable.Minor < currentComparable.Minor {
-		return "", fmt.Errorf("refusing to patch: target tag must be on the same major/minor release line (current: %q, target: %q)", currentTag, targetTag)
-	}
-	if isNewerMinorRelease(currentComparable, targetComparable) && !policy.IsMinorVersionChangeExempt(componentName) {
-		return "", fmt.Errorf("refusing to patch: moving to a newer minor release is not supported (current: %q, target: %q)", currentTag, targetTag)
-	}
-	if requestedTarget != "" && targetComparable.Minor != currentComparable.Minor &&
-		!(targetComparable.Minor > currentComparable.Minor && policy.IsMinorVersionChangeExempt(componentName)) {
-		return "", fmt.Errorf("refusing to patch: requested target tag must be on the same major/minor release line (current: %q, target: %q)", currentTag, targetTag)
+	if err := policy.ValidateExplicitTarget(componentName, baseline, targetTag, orderedTags); err != nil {
+		return "", err
 	}
 
 	return targetTag, nil

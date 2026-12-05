@@ -165,9 +165,6 @@ func splitFlavor(flavor string) (string, int) {
 
 // CompareTags returns 1 if left is newer than right, -1 if older and 0 if equal
 func CompareTags(left Tag, right Tag) int {
-	if left.Build != right.Build {
-		return compareInt(left.Build, right.Build)
-	}
 	if left.Major != right.Major {
 		return compareInt(left.Major, right.Major)
 	}
@@ -176,6 +173,9 @@ func CompareTags(left Tag, right Tag) int {
 	}
 	if left.Patch != right.Patch {
 		return compareInt(left.Patch, right.Patch)
+	}
+	if left.Build != right.Build {
+		return compareInt(left.Build, right.Build)
 	}
 	if left.FlavorBase != right.FlavorBase {
 		return strings.Compare(left.FlavorBase, right.FlavorBase)
