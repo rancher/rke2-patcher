@@ -250,11 +250,14 @@ func runImagePatch(component components.Component, options imagePatchOptions) er
 
 	// Without a running pod to read, currentImageName fell back to the component's plain
 	// canonical repository. If a previous patch already set a different (e.g. mirrored)
-	// repository, keep it instead of silently overwriting it with the canonical one.
+	// repository, keep it instead of silently overwriting it with the canonical one. Use
+	// BuildHelmChartConfigWithRepository, not BuildHelmChartConfig: preserved is already a
+	// repository value, not a running-image string, so it must be written verbatim rather than
+	// run through the running-image registry-host-stripping heuristic.
 	if (runningImagesErr != nil || len(runningImages) == 0) && conflict != nil {
 		if preserved, found, err := patcher.AppliedImageRepository(conflict.Content, component); err == nil && found && preserved != currentImageName {
 			currentImageName = preserved
-			generatedContent, generatedValuesContent = patcher.BuildHelmChartConfig(component, currentImageName, targetTagName)
+			generatedContent, generatedValuesContent = patcher.BuildHelmChartConfigWithRepository(component, currentImageName, targetTagName)
 			contentToWrite = generatedContent
 		}
 	}

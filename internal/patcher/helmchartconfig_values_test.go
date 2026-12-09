@@ -119,6 +119,18 @@ func TestBuildHelmChartConfig_FallsBackToHostHeuristicForUnrelatedRepository(t *
 	}
 }
 
+// A custom/mirrored repository recovered from an existing HelmChartConfig (not a live
+// running-image string) must be written verbatim - BuildHelmChartConfig's host-stripping
+// heuristic would otherwise mistake its own leading host segment for a mirror prefix to strip.
+func TestBuildHelmChartConfigWithRepository_PreservesCustomRepositoryVerbatim(t *testing.T) {
+	_, valuesContent := BuildHelmChartConfigWithRepository(mustComponent(t, "rke2-traefik"), "myregistry.example.com/myorg/renamed-traefik", "v3.7.17-build20261110")
+
+	want := "repository: myregistry.example.com/myorg/renamed-traefik # change made by rke2-patcher"
+	if !strings.Contains(valuesContent, want) {
+		t.Fatalf("expected %q, got:\n%s", want, valuesContent)
+	}
+}
+
 func TestRenderValuesContent_CanalCalicoPatchesFourCalicoImageKeys(t *testing.T) {
 	values := renderValuesContent(mustComponent(t, "rke2-canal-calico"), "rancher/hardened-calico", "v3.31.4")
 

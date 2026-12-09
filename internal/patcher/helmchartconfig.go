@@ -30,11 +30,23 @@ const (
 // `rke2-canal-flannel` and `rke2-canal-calico`) converge on the same manifest file and
 // can be merged on subsequent patch runs.
 func BuildHelmChartConfig(component components.Component, imageName string, imageTag string) (string, string) {
-
 	repo := imageRepositoryWithoutRegistry(imageName, component.Repository)
-	valuesContent := renderValuesContent(component, repo, imageTag)
-	content := renderHelmChartConfig(component.HelmChartConfigName, defaultNamespace, valuesContent)
+	return buildHelmChartConfigForRepository(component, repo, imageTag)
+}
 
+// BuildHelmChartConfigWithRepository is like BuildHelmChartConfig, but writes repository
+// verbatim instead of normalizing it through imageRepositoryWithoutRegistry. Use it when
+// repository is already a repository value in its own right - e.g. recovered from an existing
+// HelmChartConfig - rather than a live running-image string that may carry an extra
+// registry-mirror host to strip; normalizing it again would misidentify a genuinely custom
+// repository's own leading host segment as that kind of prefix and truncate it.
+func BuildHelmChartConfigWithRepository(component components.Component, repository string, imageTag string) (string, string) {
+	return buildHelmChartConfigForRepository(component, repository, imageTag)
+}
+
+func buildHelmChartConfigForRepository(component components.Component, repository string, imageTag string) (string, string) {
+	valuesContent := renderValuesContent(component, repository, imageTag)
+	content := renderHelmChartConfig(component.HelmChartConfigName, defaultNamespace, valuesContent)
 	return content, valuesContent
 }
 
