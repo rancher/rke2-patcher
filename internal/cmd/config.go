@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rancher/rke2-patcher/internal/kube"
+	"github.com/rancher/rke2-patcher/internal/vex"
 	cli "github.com/urfave/cli/v2"
 )
 
@@ -80,6 +81,11 @@ func collectConfigEntries() ([]configEntry, error) {
 		return nil, err
 	}
 
+	vexURL, vexURLSource, err := resolveVEXURLConfig()
+	if err != nil {
+		return nil, err
+	}
+
 	cveNamespace, cveNamespaceSource := envOr(cveNamespaceEnvName, defaultCVENamespaceName)
 	cveScannerImage, cveScannerImageSource := envOr(cveScannerImageEnvName, defaultCVEScannerImage)
 	registryCAFile, registryCAFileSource := envOr(registryCAFileEnvName, "unset")
@@ -95,6 +101,7 @@ func collectConfigEntries() ([]configEntry, error) {
 		{Key: "cve_namespace", Effective: cveNamespace, Default: defaultCVENamespaceName, Source: cveNamespaceSource, EnvVar: cveNamespaceEnvName},
 		{Key: "cve_scanner_image", Effective: cveScannerImage, Default: defaultCVEScannerImage, Source: cveScannerImageSource, EnvVar: cveScannerImageEnvName},
 		{Key: "cve_job_timeout", Effective: jobTimeout.String(), Default: defaultCVEJobTimeout.String(), Source: timeoutSource, EnvVar: cveJobTimeoutEnvName},
+		{Key: "vex_url", Effective: vexURL, Default: vex.DefaultReportURL, Source: vexURLSource, EnvVar: vex.ReportURLEnv},
 		{Key: "rke2_patcher_state_configmap", Effective: kube.StateConfigMapName, Default: kube.StateConfigMapName, Source: "default", EnvVar: "n/a"},
 	}
 
@@ -125,6 +132,20 @@ func resolveRegistryConfig() (string, string, error) {
 	parsed.Fragment = ""
 
 	return parsed.String(), source, nil
+}
+
+func resolveVEXURLConfig() (string, string, error) {
+	value, err := vex.Source()
+	if err != nil {
+		return "", "", err
+	}
+
+	source := "default"
+	if strings.TrimSpace(os.Getenv(vex.ReportURLEnv)) != "" {
+		source = vex.ReportURLEnv
+	}
+
+	return value, source, nil
 }
 
 func resolveScannerModeConfig() (string, string, error) {

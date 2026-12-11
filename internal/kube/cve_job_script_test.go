@@ -45,10 +45,10 @@ func TestTrivyVEXDownloadScript(t *testing.T) {
 			}
 
 			dest := filepath.Join(dir, "rancher.openvex.json")
-			lines := append([]string(nil), trivyVEXDownloadScriptLines...)
+			lines := trivyVEXDownloadScript()
 			lines[0] = "VEX_FILE=" + "'" + dest + "'"
 			cmd := exec.Command("sh", "-c", strings.Join(lines, "\n"))
-			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "VEX_TEST_ARCHIVE="+archive)
+			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "VEX_TEST_ARCHIVE="+archive, "VEX_URL=http://vex.test/rancher.openvex.json.gz")
 			output, err := cmd.CombinedOutput()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("script error = %v, wantErr %v, output: %s", err, tt.wantErr, output)
@@ -69,5 +69,35 @@ func TestTrivyVEXDownloadScript(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestTrivyVEXDownloadScriptDoesNotEvaluateVEXURLAsSource guards against reintroducing the
+// shell injection fixed in createScanJob: VEX_URL must reach the script only as a container
+// env var (passed here via cmd.Env), never embedded as shell source, so a malicious value
+// containing command substitution is never evaluated.
+func TestTrivyVEXDownloadScriptDoesNotEvaluateVEXURLAsSource(t *testing.T) {
+	dir := t.TempDir()
+	canary := filepath.Join(dir, "pwned")
+	maliciousURL := `http://vex.test/report.json.gz"; touch ` + canary + `; echo "`
+
+	if err := os.WriteFile(filepath.Join(dir, "curl"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sleep"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	dest := filepath.Join(dir, "rancher.openvex.json")
+	lines := trivyVEXDownloadScript()
+	lines[0] = "VEX_FILE=" + "'" + dest + "'"
+	cmd := exec.Command("sh", "-c", strings.Join(lines, "\n"))
+	cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "VEX_URL="+maliciousURL)
+	if output, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("expected script to fail (curl always fails here), got success, output: %s", output)
+	}
+
+	if _, err := os.Stat(canary); !os.IsNotExist(err) {
+		t.Fatalf("malicious VEX_URL executed injected command, canary file created at %s", canary)
 	}
 }

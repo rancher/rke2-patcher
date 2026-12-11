@@ -518,6 +518,12 @@ Patch-limit state storage (not configurable):
   - Timeout for waiting on scan Job completion.
   - Default: `8m`
 
+- `RKE2_PATCHER_VEX_URL`
+  - Overrides the source of the Rancher VEX report (`rancher.openvex.json.gz`) both scan modes download before filtering CVE findings.
+  - Default: `https://github.com/rancher/vexhub/raw/refs/heads/main/reports/rancher.openvex.json.gz`
+  - Must be a URL the local-mode scan (Go HTTP client) and the in-cluster scan Job (`curl`/`wget` running inside the Job pod) can both reach - an internal mirror for an airgapped cluster, reachable from inside the cluster's network, not a path on the controller's own filesystem.
+  - Validated the same way `RKE2_PATCHER_REGISTRY` is: scheme must be `http` or `https`, host must be non-empty.
+
 Example:
 
 ```bash

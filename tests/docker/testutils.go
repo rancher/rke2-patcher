@@ -271,7 +271,7 @@ func (config *TestConfig) DownloadVEXFile() (string, error) {
 	archivePath := destPath + ".gz"
 	tempPath := destPath + ".tmp"
 	downloadCmd := fmt.Sprintf("curl -fsSL -o %q %q && gzip -dc %q > %q && mv %q %q; rc=$?; rm -f %q %q; exit \"$rc\"",
-		archivePath, vex.ReportURL, archivePath, tempPath, tempPath, destPath, archivePath, tempPath)
+		archivePath, vex.DefaultReportURL, archivePath, tempPath, tempPath, destPath, archivePath, tempPath)
 	if out, err := RunCommand(downloadCmd); err != nil {
 		return "", fmt.Errorf("failed to download or decompress VEX file: %s: %w", out, err)
 	}

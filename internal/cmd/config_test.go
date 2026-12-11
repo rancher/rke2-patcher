@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"testing"
+
+	"github.com/rancher/rke2-patcher/internal/vex"
 )
 
 func TestCollectConfigEntries_Defaults(t *testing.T) {
@@ -11,6 +13,7 @@ func TestCollectConfigEntries_Defaults(t *testing.T) {
 	t.Setenv(cveNamespaceEnvName, "")
 	t.Setenv(cveScannerImageEnvName, "")
 	t.Setenv(cveJobTimeoutEnvName, "")
+	t.Setenv(vex.ReportURLEnv, "")
 
 	entries, err := collectConfigEntries()
 	if err != nil {
@@ -57,6 +60,17 @@ func TestCollectConfigEntries_Defaults(t *testing.T) {
 		t.Fatalf("unexpected state configmap env var: %q", stateConfigmap.EnvVar)
 	}
 
+	vexURL := configEntryByKey(entries, "vex_url")
+	if vexURL.Effective != vex.DefaultReportURL {
+		t.Fatalf("unexpected default vex_url effective value: %q", vexURL.Effective)
+	}
+	if vexURL.Source != "default" {
+		t.Fatalf("unexpected default vex_url source: %q", vexURL.Source)
+	}
+	if vexURL.EnvVar != vex.ReportURLEnv {
+		t.Fatalf("unexpected default vex_url env var: %q", vexURL.EnvVar)
+	}
+
 	stateNamespace := configEntryByKey(entries, "rke2_patcher_state_namespace")
 	if stateNamespace.Key != "" {
 		t.Fatalf("expected rke2_patcher_state_namespace to be hidden, got: %#v", stateNamespace)
@@ -80,6 +94,7 @@ func TestCollectConfigEntries_Overrides(t *testing.T) {
 	t.Setenv(cveNamespaceEnvName, "sec-scan")
 	t.Setenv(cveScannerImageEnvName, "scanner:1.2.3")
 	t.Setenv(cveJobTimeoutEnvName, "11m")
+	t.Setenv(vex.ReportURLEnv, "https://mirror.local/reports/rancher.openvex.json.gz")
 
 	entries, err := collectConfigEntries()
 	if err != nil {
@@ -124,6 +139,14 @@ func TestCollectConfigEntries_Overrides(t *testing.T) {
 		t.Fatalf("unexpected overridden cve namespace: %q", cveNamespace.Effective)
 	}
 
+	vexURL := configEntryByKey(entries, "vex_url")
+	if vexURL.Effective != "https://mirror.local/reports/rancher.openvex.json.gz" {
+		t.Fatalf("unexpected overridden vex_url effective value: %q", vexURL.Effective)
+	}
+	if vexURL.Source != vex.ReportURLEnv {
+		t.Fatalf("unexpected vex_url source: %q", vexURL.Source)
+	}
+
 	stateNamespace := configEntryByKey(entries, "rke2_patcher_state_namespace")
 	if stateNamespace.Key != "" {
 		t.Fatalf("expected rke2_patcher_state_namespace to be hidden, got: %#v", stateNamespace)
@@ -150,6 +173,12 @@ func TestCollectConfigEntries_InvalidValues(t *testing.T) {
 	t.Setenv(cveJobTimeoutEnvName, "0")
 	if _, err := collectConfigEntries(); err == nil {
 		t.Fatalf("expected timeout validation error, got nil")
+	}
+
+	t.Setenv(cveJobTimeoutEnvName, "")
+	t.Setenv(vex.ReportURLEnv, "ftp://mirror.local/report.json.gz")
+	if _, err := collectConfigEntries(); err == nil {
+		t.Fatalf("expected vex_url validation error, got nil")
 	}
 }
 

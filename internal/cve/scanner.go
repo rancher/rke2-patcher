@@ -276,6 +276,11 @@ func ensureLocalVEXFile() (string, error) {
 
 	vexFilePath := filepath.Join(vexDirectory, vexFileName)
 
+	reportURL, err := vex.Source()
+	if err != nil {
+		return "", err
+	}
+
 	existingInfo, statErr := os.Stat(vexFilePath)
 	hasExistingFile := false
 	if statErr == nil {
@@ -293,7 +298,7 @@ func ensureLocalVEXFile() (string, error) {
 
 	var lastErr error
 	for attempt := 1; attempt <= vexDownloadAttempts; attempt++ {
-		err = downloadVEXFileOnce(vex.ReportURL, vexDirectory, vexFilePath)
+		err = downloadVEXFileOnce(reportURL, vexDirectory, vexFilePath)
 		if err == nil {
 			log.Printf("downloaded VEX file to %q", vexFilePath)
 			return vexFilePath, nil
@@ -310,7 +315,7 @@ func ensureLocalVEXFile() (string, error) {
 		return vexFilePath, nil
 	}
 
-	return "", fmt.Errorf("failed to download vex report from %q after %d attempts and no local VEX file is available; local scan requires the VEX file: %w", vex.ReportURL, vexDownloadAttempts, lastErr)
+	return "", fmt.Errorf("failed to download vex report from %q after %d attempts and no local VEX file is available; local scan requires the VEX file: %w", reportURL, vexDownloadAttempts, lastErr)
 }
 
 // downloadVEXFileOnce downloads and decompresses the VEX file before replacing the cached JSON.
