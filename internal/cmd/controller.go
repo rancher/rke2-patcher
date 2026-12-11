@@ -62,5 +62,14 @@ func runControllerCommand(ctx *cli.Context) error {
 		return fmt.Errorf("failed to set up ImagePatch controller: %w", err)
 	}
 
+	cveScanReconciler := &controller.CveScanReconciler{
+		Client:   mgr.GetClient(),
+		Recorder: mgr.GetEventRecorder("rke2-patcher"),
+		Ops:      controller.DefaultCveScanOperations(),
+	}
+	if err := cveScanReconciler.SetupWithManager(mgr); err != nil {
+		return fmt.Errorf("failed to set up CveScanPolicy controller: %w", err)
+	}
+
 	return mgr.Start(ctrl.SetupSignalHandler())
 }
