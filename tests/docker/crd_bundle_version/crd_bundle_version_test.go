@@ -130,7 +130,7 @@ var _ = AfterSuite(func() {
 		AddReportEntry("controller-logs", tc.ControllerLogs(200))
 	}
 
-	if *ci || (tc != nil && !failed) {
+	if tc != nil && (*ci || !failed) {
 		_ = tc.Cleanup()
 	}
 })
