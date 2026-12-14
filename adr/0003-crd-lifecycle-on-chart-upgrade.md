@@ -37,6 +37,12 @@ unchanged behavior: auto-installed once on `helm install`, never touched by `hel
 a stale, un-reapplied CRD impossible to silently run against instead of trying to make it
 impossible to happen:
 
+This guard is meant to cover every CRD this chart ships - today `ImagePatch`, and (once the
+follow-up below lands) `CveScanPolicy`/`ComponentCveReport` too - present and future: introducing
+a new CRD without also adding its kubebuilder marker and its name to `controller.ManagedCRDNames`
+is exactly the kind of easy-to-forget step this ADR exists to turn into a loud startup failure
+instead of a silent gap.
+
 - Every CRD in this chart carries a `patcher.rke2.cattle.io/bundle-version` annotation (a
   kubebuilder `+kubebuilder:metadata:annotations` marker on each type, e.g.
   `patcher.rke2.cattle.io/bundle-version=1`), one shared value for every CRD in the chart - the
@@ -73,6 +79,15 @@ upgrade past this change will crash-loop for every existing installation until t
 "Consequences" - and the check deliberately does not special-case "missing annotation" as
 acceptable: that would quietly reopen the exact hole this ADR closes for the next real staleness,
 and is the kind of one-time exception that is easy to forget to remove later.
+
+**Rollout to `CveScanPolicy`/`ComponentCveReport`:** those two CRDs (added by a separate,
+concurrently-developed PR that branched before this ADR existed) are not yet covered - they ship
+with no `bundle-version` annotation and are not in `controller.ManagedCRDNames`. Rather than
+re-implementing a second copy of this mechanism on that branch (which would leave two diverging
+copies to reconcile at merge time), the decision is to merge this ADR's implementation first, then
+rebase that branch on top of it and extend the kubebuilder marker and `ManagedCRDNames` to both
+CRDs as a small follow-up commit there. Until that follow-up lands, those two CRDs still have the
+exact silent-staleness gap described in "Context".
 
 ### Alternatives considered
 
