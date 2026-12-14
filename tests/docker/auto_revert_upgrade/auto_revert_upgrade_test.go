@@ -187,6 +187,15 @@ var _ = Describe("ImagePatch upgradePolicy AutoRevert across an RKE2 upgrade", O
 		})
 
 		It("does not apply the unchanged manifests again", func() {
+			// The previous Eventually only confirms the DaemonSet/Deployment's pod template rolled
+			// to the bundled tag (runningTag reads .spec.template, the desired spec) - the
+			// controller's own Ready condition instead comes from a live-pod read (kube-system
+			// pods matching k8s-app=canal), which can still show zero Running pods for a moment
+			// while the real rollout from the upgrade is still settling. Without this wait, the
+			// Consistently below can catch that real-but-transient gap as a false RevertedAfterUpgrade
+			// regression.
+			Expect(tc.CheckResourcesReady([]string{coreDNSDeployment}, []string{flannelDaemonSet}, "60s")).To(Succeed())
+
 			// What GitOps does after the upgrade: re-apply the same objects
 			Expect(tc.ApplyImagePatch("rke2-coredns", patchedCoreDNSTag, v1alpha1.UpgradePolicyAutoRevert)).To(Succeed())
 			Expect(tc.ApplyImagePatch("rke2-canal-flannel", patchedFlannelTag, v1alpha1.UpgradePolicyAutoRevert)).To(Succeed())
