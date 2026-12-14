@@ -70,7 +70,7 @@ func DefaultOperations(stateNamespace string) Operations {
 	return Operations{
 		ClusterVersion: kube.ClusterVersion,
 		PrimeEnabled: func(chartName string) (bool, error) {
-			return kube.IsPrimeEnabled(chartName, helmChartConfigNamespace)
+			return kube.ChartPrimeEnabled(chartName, helmChartConfigNamespace)
 		},
 		RunningImages: func(component components.Component) ([]kube.PodImageSummary, error) {
 			return kube.ListRunningImages(component.Workload, component.Repository)
@@ -220,6 +220,12 @@ func (r *Reconciler) reconcileErrorOutcome(ctx context.Context, previous *v1alph
 // reconcilePatch drives the component towards spec.tag
 func (r *Reconciler) reconcilePatch(ctx context.Context, imgPatch *v1alpha1.ImagePatch, component components.Component) (outcome, error) {
 	enabled, err := r.Ops.PrimeEnabled(component.HelmChartConfigName)
+	if errors.Is(err, kube.ErrHelmChartNotFound) {
+		// Not a Prime licensing problem: the component is known, but its chart simply isn't
+		// installed under this name on this cluster's topology (e.g. a Canal-specific component on
+		// a cluster using standalone Calico instead). Reporting NotPrime here would be misleading.
+		return blocked("ComponentChartNotFound", fmt.Sprintf("chart %q not found: %s is not installed on this cluster", component.HelmChartConfigName, component.Name), steadyRequeue), nil
+	}
 	if err != nil {
 		return outcome{}, fmt.Errorf("failed to query HelmChart for prime check: %w", err)
 	}

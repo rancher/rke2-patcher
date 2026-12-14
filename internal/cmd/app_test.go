@@ -120,6 +120,26 @@ func TestRequirePrimeClusterAllowsEnabledChart(t *testing.T) {
 	}
 }
 
+func TestRequirePrimeClusterDistinguishesChartNotFoundFromNotPrime(t *testing.T) {
+	originalChecker := primeEnabledChecker
+	primeEnabledChecker = func(_, _ string) (bool, error) {
+		return false, kube.ErrHelmChartNotFound
+	}
+	t.Cleanup(func() { primeEnabledChecker = originalChecker })
+
+	component, err := components.Resolve("rke2-traefik")
+	if err != nil {
+		t.Fatalf("failed to resolve test component: %v", err)
+	}
+	err = requirePrimeCluster(component)
+	if err == nil || strings.Contains(err.Error(), "only be used in prime RKE2 clusters") {
+		t.Fatalf("expected a chart-not-found error distinct from the NotPrime message, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("expected the error to say the chart was not found, got %v", err)
+	}
+}
+
 func TestRunImagePatchCommandRejectsExtraArguments(t *testing.T) {
 	app := BuildCLIApp()
 	set := flag.NewFlagSet("image-patch", flag.ContinueOnError)

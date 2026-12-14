@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -16,7 +17,7 @@ const usageExitCode = 2
 
 var (
 	clusterVersionResolver = kube.ClusterVersion
-	primeEnabledChecker    = kube.IsPrimeEnabled
+	primeEnabledChecker    = kube.ChartPrimeEnabled
 )
 
 // BuildCLIApp constructs and returns the CLI application.
@@ -240,6 +241,9 @@ func requirePrimeCluster(component components.Component) error {
 	const chartNamespace = "kube-system"
 
 	enabled, err := primeEnabledChecker(chartName, chartNamespace)
+	if errors.Is(err, kube.ErrHelmChartNotFound) {
+		return fmt.Errorf("chart %q not found: %s is not installed on this cluster", chartName, component.Name)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to query HelmChart for prime check: %w", err)
 	}

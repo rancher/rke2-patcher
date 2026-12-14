@@ -357,6 +357,23 @@ func TestPatchIsBlockedByPolicy(t *testing.T) {
 	}
 }
 
+// A chart genuinely missing from the cluster (e.g. a Canal-specific component on a cluster using
+// standalone Calico instead) is not a Prime licensing problem and must be reported as its own
+// reason, not folded into NotPrime.
+func TestPatchReportsChartNotFoundDistinctFromNotPrime(t *testing.T) {
+	h := newHarness(t, imagePatch("rke2-traefik", targetTag))
+	h.cluster.primeEnabledErr = kube.ErrHelmChartNotFound
+
+	h.reconcile("rke2-traefik")
+
+	imgPatch := h.get("rke2-traefik")
+	requireCondition(t, imgPatch, v1alpha1.ConditionBlocked, metav1.ConditionTrue, "ComponentChartNotFound")
+	requireCondition(t, imgPatch, v1alpha1.ConditionReady, metav1.ConditionFalse, "ComponentChartNotFound")
+	if len(h.cluster.hcc) != 0 {
+		t.Fatalf("blocked patch changed the cluster: %v", h.cluster.hcc)
+	}
+}
+
 func TestCLIPatchesBlockTheController(t *testing.T) {
 	h := newHarness(t, imagePatch("rke2-traefik", targetTag))
 	h.cluster.cli.Entries[testVersion+"|rke2-coredns"] = clistate.Entry{Component: "rke2-coredns", ClusterVersion: testVersion}
