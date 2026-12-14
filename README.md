@@ -318,7 +318,7 @@ Use different values for the chart version and the image tag when both go to the
 
 #### Upgrading and uninstalling
 
-- **Upgrading**: `helm upgrade` with the new image tag. Helm does not update CRDs on upgrade, so apply the CRD of the new version first: `kubectl apply -f charts/rke2-patcher/crds/`.
+- **Upgrading**: `helm upgrade` with the new image tag. Helm does not update CRDs on upgrade, so check out the tag you're upgrading to and apply its CRDs first: `kubectl apply -f charts/rke2-patcher/crds/` (the whole directory, not individual files - more CRDs may be added over time). If you skip this and the new version's controller requires a newer CRD schema than what's installed, it will refuse to start: it checks each CRD's `patcher.rke2.cattle.io/bundle-version` annotation at startup and fails loudly (crash-looping, with a clear error in its logs) rather than silently running against a schema it wasn't built for. Re-running the `kubectl apply` above resolves it.
 - **Uninstalling**: delete all `ImagePatch` objects first and wait until they are gone; each deletion reverts its patch. Then `helm uninstall rke2-patcher -n rke2-patcher`. Helm leaves the CRD in place; remove it with `kubectl delete crd imagepatches.patcher.rke2.cattle.io`.
 - If the controller was removed while `ImagePatch` objects still existed, their finalizer blocks deletion. Remove it by hand (this does **not** revert the patch): `kubectl patch imagepatch <name> --type=merge -p '{"metadata":{"finalizers":null}}'`.
 

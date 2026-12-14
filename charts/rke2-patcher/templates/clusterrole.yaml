@@ -27,3 +27,11 @@ rules:
   - apiGroups: ["events.k8s.io"]
     resources: ["events"]
     verbs: ["create", "patch", "update"]
+  # ADR 0003: read-only, scoped to exactly the CRDs this controller depends on
+  # (internal/controller.ManagedCRDNames), used only to check their bundle-version annotation at
+  # startup. Never create/update/delete - this chart's CRDs are only ever applied by Helm's
+  # built-in crds/ install or the manual `kubectl apply -f` documented for upgrades.
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    verbs: ["get"]
+    resourceNames: ["imagepatches.patcher.rke2.cattle.io"]

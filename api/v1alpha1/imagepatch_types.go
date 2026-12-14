@@ -85,6 +85,7 @@ type ImagePatchStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:scope=Cluster,shortName=ip
+// +kubebuilder:metadata:annotations="patcher.rke2.cattle.io/bundle-version=1"
 // +kubebuilder:printcolumn:name="Tag",type=string,JSONPath=`.spec.tag`
 // +kubebuilder:printcolumn:name="Applied",type=string,JSONPath=`.status.appliedTag`
 // +kubebuilder:printcolumn:name="Baseline",type=string,JSONPath=`.status.baselineTag`

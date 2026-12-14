@@ -4,6 +4,7 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.22.0
+    patcher.rke2.cattle.io/bundle-version: "1"
   name: imagepatches.patcher.rke2.cattle.io
 spec:
   group: patcher.rke2.cattle.io

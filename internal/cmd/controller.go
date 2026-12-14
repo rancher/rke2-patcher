@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	v1alpha1 "github.com/rancher/rke2-patcher/api/v1alpha1"
 	"github.com/rancher/rke2-patcher/internal/clistate"
 	"github.com/rancher/rke2-patcher/internal/controller"
 	cli "github.com/urfave/cli/v2"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/klog/v2"
@@ -24,6 +26,9 @@ func runControllerCommand(ctx *cli.Context) error {
 		return err
 	}
 	if err := v1alpha1.AddToScheme(scheme); err != nil {
+		return err
+	}
+	if err := apiextensionsv1.AddToScheme(scheme); err != nil {
 		return err
 	}
 
@@ -44,6 +49,14 @@ func runControllerCommand(ctx *cli.Context) error {
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create controller manager: %w", err)
+	}
+
+	// Uses the manager's uncached API reader, not its cached client: this must work before
+	// mgr.Start() has synced any informers. Helm never updates a chart's CRDs on `helm upgrade`
+	// (ADR 0003), so this is what turns a stale, un-reapplied CRD into a loud startup failure
+	// instead of the controller silently running against a schema it was never built for.
+	if err := controller.CheckCRDBundleVersions(context.Background(), mgr.GetAPIReader(), controller.ManagedCRDNames); err != nil {
+		return err
 	}
 
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

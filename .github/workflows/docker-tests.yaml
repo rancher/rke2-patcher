@@ -63,6 +63,7 @@ jobs:
           - cli_controller_migration
           - auto_revert_upgrade
           - dns_node_cache_drift
+          - crd_bundle_version
         exclude:
           # Deploys the controller itself and runs the CLI on the node
           - exec_mode: controller
@@ -72,6 +73,8 @@ jobs:
             scenario: auto_revert_upgrade
           - exec_mode: binary
             scenario: dns_node_cache_drift
+          - exec_mode: binary
+            scenario: crd_bundle_version
           - exec_mode: controller
             scenario: image_cve_local
           - exec_mode: controller
