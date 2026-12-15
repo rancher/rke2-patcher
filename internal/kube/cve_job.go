@@ -308,6 +308,10 @@ func createScanJob(clientset kubernetes.Interface, namespace string, jobName str
 	return nil
 }
 
+// NonInteractive is set by long-running processes with no operator on stdin (the controller): a
+// missing scan namespace is then reported as an error instead of prompting to create it.
+var NonInteractive bool
+
 // ensureNamespaceForScanJob checks if the given namespace exists and prompts the user to create it if it does not exist.
 func ensureNamespaceForScanJob(clientset kubernetes.Interface, namespace string) error {
 	exists, err := namespaceExists(clientset, namespace)
@@ -316,6 +320,10 @@ func ensureNamespaceForScanJob(clientset kubernetes.Interface, namespace string)
 	}
 	if exists {
 		return nil
+	}
+
+	if NonInteractive {
+		return fmt.Errorf("scan namespace %q does not exist; create it or fix %s", namespace, cveNamespaceEnv)
 	}
 
 	fmt.Fprintf(os.Stderr, "Namespace %q does not exist. Do you want to create it? [Yes/No]: ", namespace)

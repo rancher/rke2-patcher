@@ -7,6 +7,7 @@ import (
 	v1alpha1 "github.com/rancher/rke2-patcher/api/v1alpha1"
 	"github.com/rancher/rke2-patcher/internal/clistate"
 	"github.com/rancher/rke2-patcher/internal/controller"
+	"github.com/rancher/rke2-patcher/internal/kube"
 	cli "github.com/urfave/cli/v2"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -31,6 +32,9 @@ func runControllerCommand(ctx *cli.Context) error {
 	if err := apiextensionsv1.AddToScheme(scheme); err != nil {
 		return err
 	}
+
+	// No operator on stdin in the controller pod: scheduled scans must never prompt.
+	kube.NonInteractive = true
 
 	config, err := ctrl.GetConfig()
 	if err != nil {
@@ -73,6 +77,15 @@ func runControllerCommand(ctx *cli.Context) error {
 	}
 	if err := reconciler.SetupWithManager(mgr); err != nil {
 		return fmt.Errorf("failed to set up ImagePatch controller: %w", err)
+	}
+
+	cveScanReconciler := &controller.CveScanReconciler{
+		Client:   mgr.GetClient(),
+		Recorder: mgr.GetEventRecorder("rke2-patcher"),
+		Ops:      controller.DefaultCveScanOperations(),
+	}
+	if err := cveScanReconciler.SetupWithManager(mgr); err != nil {
+		return fmt.Errorf("failed to set up CveScanPolicy controller: %w", err)
 	}
 
 	return mgr.Start(ctrl.SetupSignalHandler())

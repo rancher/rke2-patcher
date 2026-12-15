@@ -18,6 +18,8 @@ import (
 // ADR 0003.
 var ManagedCRDNames = []string{
 	"imagepatches.patcher.rke2.cattle.io",
+	"cvescanpolicies.patcher.rke2.cattle.io",
+	"componentcvereports.patcher.rke2.cattle.io",
 }
 
 // CheckCRDBundleVersions verifies every CRD in names carries the

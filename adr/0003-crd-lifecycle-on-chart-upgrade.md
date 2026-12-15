@@ -80,14 +80,13 @@ upgrade past this change will crash-loop for every existing installation until t
 acceptable: that would quietly reopen the exact hole this ADR closes for the next real staleness,
 and is the kind of one-time exception that is easy to forget to remove later.
 
-**Rollout to `CveScanPolicy`/`ComponentCveReport`:** those two CRDs (added by a separate,
-concurrently-developed PR that branched before this ADR existed) are not yet covered - they ship
-with no `bundle-version` annotation and are not in `controller.ManagedCRDNames`. Rather than
-re-implementing a second copy of this mechanism on that branch (which would leave two diverging
-copies to reconcile at merge time), the decision is to merge this ADR's implementation first, then
-rebase that branch on top of it and extend the kubebuilder marker and `ManagedCRDNames` to both
-CRDs as a small follow-up commit there. Until that follow-up lands, those two CRDs still have the
-exact silent-staleness gap described in "Context".
+**Rollout to `CveScanPolicy`/`ComponentCveReport`:** those two CRDs were added by a separate,
+concurrently-developed PR that branched before this ADR existed, so they did not initially carry
+the `bundle-version` annotation or appear in `controller.ManagedCRDNames`. Rather than
+re-implementing a second copy of this mechanism on that branch (which would have left two
+diverging copies to reconcile at merge time), this ADR's implementation was merged first, then that
+branch was rebased on top of it and extended with the kubebuilder marker and `ManagedCRDNames`
+entries for both CRDs as a follow-up commit there. All three CRDs this chart ships are now covered.
 
 ### Alternatives considered
 

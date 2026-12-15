@@ -24,7 +24,7 @@ endif
 	test-docker-helmchartconfig_metadata_sanitization \
 	test-docker-registry_custom_ca \
 	test-docker-patch_components_with_tag test-docker-cli_controller_migration test-docker-auto_revert_upgrade \
-	test-docker-dns_node_cache_drift test-docker-crd_bundle_version
+	test-docker-dns_node_cache_drift test-docker-crd_bundle_version test-docker-cve_scan_policy
 
 help:
 	@echo "Build:"
@@ -46,6 +46,7 @@ help:
 	@echo "  make test-docker-auto_revert_upgrade"
 	@echo "  make test-docker-dns_node_cache_drift"
 	@echo "  make test-docker-crd_bundle_version"
+	@echo "  make test-docker-cve_scan_policy"
 	@echo "  make test-docker-flannel_traefik_patch_components EXEC_MODE=binary|controller"
 	@echo "  make test-docker-reconcile EXEC_MODE=binary|controller"
 	@echo "  make test-docker-image_cve_local EXEC_MODE=binary"
@@ -103,6 +104,10 @@ test-docker-dns_node_cache_drift: build
 # Needs the ImagePatch controller's startup CRD check: controller mode only
 test-docker-crd_bundle_version: build
 	EXEC_MODE=controller go test -v -timeout=80m ./tests/docker/crd_bundle_version/crd_bundle_version_test.go -ginkgo.v -rke2Version v1.35.3+rke2r3 -patcherBin $(CURDIR)/$(BINARY)
+
+# CveScanPolicy is a controller-only CRD, there is no CLI equivalent: controller mode only
+test-docker-cve_scan_policy: build
+	EXEC_MODE=controller go test -v -timeout=80m ./tests/docker/cve_scan_policy/cve_scan_policy_test.go -ginkgo.v -rke2Version v1.35.3+rke2r3 -patcherBin $(CURDIR)/$(BINARY)
 
 # Deploys the controller itself and runs the CLI on the node: binary mode only
 test-docker-cli_controller_migration: build

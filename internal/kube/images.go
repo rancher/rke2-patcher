@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -14,6 +15,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
+
+// ErrNoRunningImage is returned when a component's workload does not exist or has no running pod
+// image from the component's repository - an expected, durable state for any component not
+// installed on this cluster's topology (e.g. ingress-nginx on a traefik cluster), unlike a flaky
+// API read. Callers that poll should not retry it on a fast cadence.
+var ErrNoRunningImage = errors.New("no running image found")
 
 type PodImageSummary struct {
 	Image string
@@ -115,7 +122,7 @@ func collectRunningImagesByRepository(namespace string, selector string, compone
 
 	checked := fmt.Sprintf("%s/%s", namespace, selector)
 	if len(counts) == 0 {
-		return nil, fmt.Errorf("no running image found for repository %q (checked: %s)", componentRepository, checked)
+		return nil, fmt.Errorf("%w for repository %q (checked: %s)", ErrNoRunningImage, componentRepository, checked)
 	}
 
 	images := make([]PodImageSummary, 0, len(counts))
@@ -159,7 +166,7 @@ func workloadSelector(clientset kubernetes.Interface, kind string, namespace str
 		daemonSet, daemonSetErr := clientset.AppsV1().DaemonSets(namespace).Get(context.Background(), name, metav1.GetOptions{})
 		if daemonSetErr != nil {
 			if k8serrors.IsNotFound(daemonSetErr) {
-				return "", fmt.Errorf("workload %s/%s/%s not found", kind, namespace, name)
+				return "", fmt.Errorf("%w: workload %s/%s/%s not found", ErrNoRunningImage, kind, namespace, name)
 			}
 			return "", fmt.Errorf("failed to fetch workload %s/%s/%s: %w", kind, namespace, name, daemonSetErr)
 		}
@@ -171,7 +178,7 @@ func workloadSelector(clientset kubernetes.Interface, kind string, namespace str
 		deployment, deploymentErr := clientset.AppsV1().Deployments(namespace).Get(context.Background(), name, metav1.GetOptions{})
 		if deploymentErr != nil {
 			if k8serrors.IsNotFound(deploymentErr) {
-				return "", fmt.Errorf("workload %s/%s/%s not found", kind, namespace, name)
+				return "", fmt.Errorf("%w: workload %s/%s/%s not found", ErrNoRunningImage, kind, namespace, name)
 			}
 			return "", fmt.Errorf("failed to fetch workload %s/%s/%s: %w", kind, namespace, name, deploymentErr)
 		}

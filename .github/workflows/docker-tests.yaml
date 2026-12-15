@@ -64,6 +64,7 @@ jobs:
           - auto_revert_upgrade
           - dns_node_cache_drift
           - crd_bundle_version
+          - cve_scan_policy
         exclude:
           # Deploys the controller itself and runs the CLI on the node
           - exec_mode: controller
@@ -75,6 +76,9 @@ jobs:
             scenario: dns_node_cache_drift
           - exec_mode: binary
             scenario: crd_bundle_version
+          # CveScanPolicy is a controller-only CRD, there is no CLI equivalent
+          - exec_mode: binary
+            scenario: cve_scan_policy
           - exec_mode: controller
             scenario: image_cve_local
           - exec_mode: controller
