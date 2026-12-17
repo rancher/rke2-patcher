@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/rancher/rke2-patcher/internal/components"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // ImageTagPaths returns the chart value paths the patcher writes the image tag to for a

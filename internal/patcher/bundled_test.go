@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/rancher/rke2-patcher/internal/components"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Layouts copied from the charts bundled with RKE2 v1.35.3+rke2r3 (and nginx from a Prime cluster)
