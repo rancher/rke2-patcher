@@ -3,7 +3,7 @@ package kube
 import (
 	"fmt"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Extracts the value of global.prime.enabled from HelmChartConfig YAML content
