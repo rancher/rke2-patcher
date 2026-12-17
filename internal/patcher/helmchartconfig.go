@@ -8,7 +8,7 @@ import (
 	"dario.cat/mergo"
 	helmcontrollerv1 "github.com/k3s-io/helm-controller/pkg/apis/helm.cattle.io/v1"
 	"github.com/rancher/rke2-patcher/internal/components"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	syaml "sigs.k8s.io/yaml"
 )
 
