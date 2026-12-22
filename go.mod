@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	dario.cat/mergo v1.0.2
 	github.com/k3s-io/helm-controller v0.17.11
-	github.com/onsi/ginkgo/v2 v2.38.0
+	github.com/onsi/ginkgo/v2 v2.39.0
 	github.com/onsi/gomega v1.45.0
 	github.com/urfave/cli/v2 v2.27.7
 	go.yaml.in/yaml/v3 v3.0.6
